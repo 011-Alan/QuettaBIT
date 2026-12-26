@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Secrets & Environment
+.env
+.streamlit/secrets.toml
+
+# Raw & Cached Data (auto-downloaded at runtime by src/data_loader.py)
+data/raw/*.zip
+data/raw/extracted/
+data/processed/
+*.duckdb
+*.duckdb.wal
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
