@@ -1,8 +1,10 @@
-"""In-memory DuckDB analytical database over the cleaned Zippto tables."""
+"""Thread-safe in-memory DuckDB analytical engine over the cleaned Zippto tables."""
 
 from __future__ import annotations
 
 import re
+import threading
+import time
 from typing import Any, Dict
 
 import duckdb
@@ -10,11 +12,14 @@ import pandas as pd
 
 
 class QuettaDB:
-    """Analytical DuckDB wrapper exposing read-only SQL over verified Zippto tables."""
+    """Concurrency-safe analytical DuckDB wrapper exposing read-only SQL for Streamlit Cloud."""
 
     def __init__(self, bundle: Dict[str, Any]):
+        t0 = time.perf_counter()
+        self._lock = threading.Lock()
         self.con = duckdb.connect(database=":memory:")
         self._register_tables(bundle)
+        self.init_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
     def _register_tables(self, bundle: Dict[str, Any]) -> None:
         table_keys = [
@@ -34,8 +39,7 @@ class QuettaDB:
             if key in bundle and isinstance(bundle[key], pd.DataFrame):
                 self.con.register(key, bundle[key])
 
-        # If orders_raw was omitted (fast Parquet cache boot), expose it as a lazy DuckDB CSV view
-        # Keep `created_at` as VARCHAR so ISO-8601 trailing 'Z' (UTC) detection in Q11 stays exact!
+        # Expose raw orders.csv lazily via DuckDB CSV scanner (keeps created_at VARCHAR for Q11 UTC 'Z' check!)
         if "orders_raw" not in bundle and "data_dir" in bundle:
             raw_csv = str((bundle["data_dir"] / "orders.csv").resolve()).replace("\\", "/")
             self.con.execute(
@@ -43,7 +47,6 @@ class QuettaDB:
                 f"SELECT * FROM read_csv_auto('{raw_csv}', types={{'created_at': 'VARCHAR'}})"
             )
 
-        # Also materialize cost_sheet as a 1-row SQL table so SQL queries are 100% self-contained
         cs = bundle["cost_sheet"]
         cs_df = pd.DataFrame(
             [
@@ -59,17 +62,17 @@ class QuettaDB:
         self.con.register("cost_sheet", cs_df)
 
     def query(self, sql: str) -> pd.DataFrame:
-        """Execute a validated read-only SELECT/WITH SQL query and return a DataFrame."""
+        """Execute a validated read-only SELECT/WITH query safely across concurrent user sessions."""
         cleaned = sql.strip().lstrip("(")
         upper = cleaned.upper()
         if not (upper.startswith("SELECT") or upper.startswith("WITH")):
             raise ValueError("Only read-only SELECT / WITH queries are permitted.")
         forbidden = re.search(
-            r"\b(DROP|DELETE|INSERT|UPDATE|ALTER|CREATE|ATTACH|COPY|PRAGMA|EXPORT)\b",
+            r"\b(DROP|DELETE|INSERT|UPDATE|ALTER|CREATE|ATTACH|COPY|PRAGMA|EXPORT|LOAD|INSTALL)\b",
             upper,
         )
         if forbidden:
-            raise ValueError(
-                f"Disallowed SQL keyword detected: {forbidden.group(0)}"
-            )
-        return self.con.execute(sql).df()
+            raise ValueError(f"Disallowed SQL keyword detected: {forbidden.group(0)}")
+
+        with self._lock:
+            return self.con.execute(sql).df()

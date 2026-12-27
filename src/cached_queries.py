@@ -284,7 +284,10 @@ def cached_utc_hour_comparison() -> pd.DataFrame:
     state = get_app_state()
     delivered = state["bundle"]["orders_delivered"]
     post_d = delivered[delivered["since_launch"]]
-    raw_hr = post_d["created_at"].astype(str).str.slice(11, 13).astype(int)
+    if "raw_hour_before_utc_fix" in post_d.columns:
+        raw_hr = post_d["raw_hour_before_utc_fix"].astype(int)
+    else:
+        raw_hr = post_d["created_at"].astype(str).str.slice(11, 13).astype(int)
     before_counts = raw_hr.value_counts().reindex(range(24), fill_value=0)
     after_counts = post_d["hour_ist"].value_counts().reindex(range(24), fill_value=0)
     return pd.DataFrame(

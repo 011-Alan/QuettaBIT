@@ -1,31 +1,37 @@
-"""QuettaBIT — Dual-Mode Universal BI & Zippto Competition Decision Intelligence Platform.
+"""QuettaBIT — Streamlit Community Cloud Optimized Dual-Mode BI Platform.
 
-Mode A: Universal BI (arbitrary multi-file datasets, explainable processing, Data Studio, =AI(),
-        dynamic dashboards, decision intelligence, forecasting, scenarios, reports & telemetry).
-Mode B: Zippto Competition (100% preserved competition workspace with all M1–M7 & Bonus deliverables).
+Default Mode: Zippto Competition (opens automatically, zero Universal BI initialization overhead).
+Secondary Mode: Universal BI (loaded lazily on demand via sidebar mode switcher).
 """
 
 from __future__ import annotations
 
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+_BOOT_T0 = time.perf_counter()
+
 import streamlit as st
 
 st.set_page_config(
-    page_title="QuettaBIT — Decision Intelligence Platform",
+    page_title="QuettaBIT — Zippto Decision Intelligence",
     page_icon="◆",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-from src.ui_components import inject_enterprise_theme
+from src.ui_components import (
+    inject_enterprise_theme,
+    record_runtime_metric,
+    render_developer_diagnostics_sidebar,
+)
 
-# 1. Paint strict pure-black (#000000) enterprise shell immediately (zero blocking!)
+# Stage 1: Paint pure-black shell & sidebar immediately (zero blocking dataset calls!)
 inject_enterprise_theme()
 
 with st.sidebar:
@@ -41,37 +47,14 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
     app_mode = st.radio(
-        "Platform Mode",
-        options=["Mode A · Universal BI", "Mode B · Zippto Competition"],
+        "Workspace Mode",
+        options=["Zippto Competition", "Universal BI"],
         index=0,
         key="quettabit_platform_mode",
-        help="Switch cleanly between Universal Multi-File BI and the preserved Zippto Night Owl Competition workspace.",
+        help="Default: Zippto Competition workspace. Switch to Universal BI to import and analyze arbitrary datasets.",
     )
 
-if app_mode.startswith("Mode A"):
-    pages = {
-        "Workspace": [
-            st.Page("views/u01_Home.py", title="Home & Import", icon=":material/home:", default=True),
-            st.Page("views/u02_Data_Workspace.py", title="Data Workspace & Joins", icon=":material/table_chart:"),
-            st.Page("views/u03_Processing_Journey.py", title="Processing Journey", icon=":material/timeline:"),
-            st.Page("views/u04_Data_Studio.py", title="Data Studio & =AI()", icon=":material/edit_note:"),
-        ],
-        "Intelligence": [
-            st.Page("views/u05_Executive_Dashboard.py", title="Executive Dashboard", icon=":material/dashboard:"),
-            st.Page("views/u06_Insights_Decisions.py", title="Insights & Decisions", icon=":material/psychology:"),
-            st.Page("views/u07_Universal_AI_Analyst.py", title="AI Analyst", icon=":material/auto_awesome:"),
-        ],
-        "Output & System": [
-            st.Page("views/u08_Reports_Settings.py", title="Reports & Telemetry", icon=":material/summarize:"),
-        ],
-    }
-    context_html = """
-        <div class="qb-context-pill">
-            Mode: <strong>Universal BI</strong><br/>
-            Engine: DuckDB · Pandas · Gemini
-        </div>
-    """
-else:
+if app_mode == "Zippto Competition":
     pages = {
         "Executive": [
             st.Page("views/01_Executive_Overview.py", title="Executive Overview", icon=":material/dashboard:", default=True),
@@ -95,11 +78,38 @@ else:
             Integrity: 12/12 Checks Validated
         </div>
     """
+else:
+    pages = {
+        "Workspace": [
+            st.Page("views/u01_Home.py", title="Home & Import", icon=":material/home:", default=True),
+            st.Page("views/u02_Data_Workspace.py", title="Data Workspace & Joins", icon=":material/table_chart:"),
+            st.Page("views/u03_Processing_Journey.py", title="Processing Journey", icon=":material/timeline:"),
+            st.Page("views/u04_Data_Studio.py", title="Data Studio & =AI()", icon=":material/edit_note:"),
+        ],
+        "Intelligence": [
+            st.Page("views/u05_Executive_Dashboard.py", title="Executive Dashboard", icon=":material/dashboard:"),
+            st.Page("views/u06_Insights_Decisions.py", title="Insights & Decisions", icon=":material/psychology:"),
+            st.Page("views/u07_Universal_AI_Analyst.py", title="AI Analyst", icon=":material/auto_awesome:"),
+        ],
+        "Output & System": [
+            st.Page("views/u08_Reports_Settings.py", title="Reports & Telemetry", icon=":material/summarize:"),
+        ],
+    }
+    context_html = """
+        <div class="qb-context-pill">
+            Mode: <strong>Universal BI</strong><br/>
+            Engine: DuckDB · Pandas · Gemini
+        </div>
+    """
 
 pg = st.navigation(pages)
 
 with st.sidebar:
     st.markdown(context_html, unsafe_allow_html=True)
-    st.caption("Platform: **QuettaBIT 2.0**")
+    st.caption("Platform: **QuettaBIT** · Streamlit Cloud Ready")
+    # Developer-only performance diagnostics (hidden from normal users unless ?dev=1 or explicitly toggled)
+    render_developer_diagnostics_sidebar()
+
+record_runtime_metric("App Shell Render", (time.perf_counter() - _BOOT_T0) * 1000.0, app_mode)
 
 pg.run()

@@ -6,9 +6,11 @@ originates strictly from validated Python/DuckDB analytical functions.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
+import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import pandas as pd
@@ -308,18 +310,22 @@ def _select_tools_for_question(question: str, toolbox: VerifiedAnalyticsToolbox)
     return payloads
 
 
+_GEMINI_RESPONSE_CACHE: Dict[str, Dict[str, Any]] = {}
+
+
 def _get_gemini_api_key(override_key: Optional[str] = None) -> Optional[str]:
+    """Read Gemini API key securely: session override -> st.secrets['GEMINI_API_KEY'] -> env fallback."""
     if override_key and override_key.strip():
         return override_key.strip()
-    env_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
-    if env_key and env_key.strip():
-        return env_key.strip()
     try:
         import streamlit as st
-        if "GEMINI_API_KEY" in st.secrets:
+        if "GEMINI_API_KEY" in st.secrets and str(st.secrets["GEMINI_API_KEY"]).strip():
             return str(st.secrets["GEMINI_API_KEY"]).strip()
     except Exception:
         pass
+    env_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    if env_key and env_key.strip():
+        return env_key.strip()
     return None
 
 
@@ -508,13 +514,22 @@ def ask_ai_analyst(
     Uses Google Gemini (`google-genai`) for executive synthesis when an API key is available,
     and automatically falls back to the deterministic verified analytical engine otherwise.
     """
+    t0 = time.perf_counter()
     toolbox = VerifiedAnalyticsToolbox(db, bundle)
     payloads = _select_tools_for_question(question, toolbox)
     deterministic = _build_deterministic_briefing(question, payloads)
 
     api_key = _get_gemini_api_key(api_key_override)
     if not api_key or not payloads:
+        deterministic["duration_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
         return deterministic
+
+    cache_key = hashlib.sha256(f"{question.strip().lower()}:{len(payloads)}".encode("utf-8")).hexdigest()[:20]
+    if cache_key in _GEMINI_RESPONSE_CACHE:
+        cached = dict(_GEMINI_RESPONSE_CACHE[cache_key])
+        cached["mode"] = "Google Gemini 2.5 Flash (Cached Response) + Verified Python/DuckDB"
+        cached["duration_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+        return cached
 
     system_prompt = """You are QuettaBIT's Senior BI Analyst advising the CFO of Zippto (a 10-minute grocery delivery company).
 STRICT RELIABILITY RULES:
@@ -550,7 +565,7 @@ STRICT RELIABILITY RULES:
             ),
         )
         parsed = json.loads(response.text)
-        return {
+        result_obj = {
             "mode": "Google Gemini 2.5 Flash + Verified Python/DuckDB Tools",
             "can_answer": True,
             "verified_findings": parsed.get("verified_findings", deterministic["verified_findings"]),
@@ -561,10 +576,16 @@ STRICT RELIABILITY RULES:
                 "assumptions_and_limitations", deterministic["assumptions_and_limitations"]
             ),
             "supporting_payloads": payloads,
+            "duration_ms": round((time.perf_counter() - t0) * 1000.0, 2),
         }
+        if len(_GEMINI_RESPONSE_CACHE) >= 64:
+            _GEMINI_RESPONSE_CACHE.clear()
+        _GEMINI_RESPONSE_CACHE[cache_key] = result_obj
+        return result_obj
     except Exception as exc:
         deterministic["mode"] = f"Verified Deterministic Engine (Gemini fallback: {type(exc).__name__})"
         deterministic["assumptions_and_limitations"].append(
             f"Gemini synthesis unavailable ({type(exc).__name__}); displayed response is synthesized directly from verified Python/DuckDB outputs."
         )
+        deterministic["duration_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
         return deterministic

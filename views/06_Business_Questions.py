@@ -80,26 +80,31 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-search_q = st.text_input(
-    "Filter questions by keyword (e.g., refund, margin, duplicate, UTC, experiment)",
-    value="",
-    placeholder="Type keyword to filter...",
-)
 
-for q in questions:
-    if search_q.strip():
-        needle = search_q.strip().lower()
-        hay = (q["question"] + " " + q["answer"] + " " + q["interpretation"]).lower()
-        if needle not in hay:
-            continue
+@st.fragment
+def _render_question_drawers() -> None:
+    search_q = st.text_input(
+        "Filter questions by keyword (e.g., refund, margin, duplicate, UTC, experiment)",
+        value="",
+        placeholder="Type keyword to filter...",
+    )
+    for q in questions:
+        if search_q.strip():
+            needle = search_q.strip().lower()
+            hay = (q["question"] + " " + q["answer"] + " " + q["interpretation"]).lower()
+            if needle not in hay:
+                continue
 
-    with st.expander(f"Q{q['q_num']:02d}. {q['question']}  —  {q['answer']}", expanded=(q["q_num"] == 6)):
-        st.markdown(f"**Verified Answer:** `{q['answer']}`")
-        st.markdown(f"**Filters & Scope:** {q['filters']}")
-        st.markdown(f"**Analytical Interpretation:** {q['interpretation']}")
+        with st.expander(f"Q{q['q_num']:02d}. {q['question']}  —  {q['answer']}", expanded=(q["q_num"] == 6)):
+            st.markdown(f"**Verified Answer:** `{q['answer']}`")
+            st.markdown(f"**Filters & Scope:** {q['filters']}")
+            st.markdown(f"**Analytical Interpretation:** {q['interpretation']}")
 
-        tab_sql, tab_res = st.tabs(["DuckDB SQL Query", "Live Query Result"])
-        with tab_sql:
-            st.code(q["sql"], language="sql")
-        with tab_res:
-            st.dataframe(q["table"], use_container_width=True, hide_index=True)
+            tab_sql, tab_res = st.tabs(["DuckDB SQL Query", "Live Query Result"])
+            with tab_sql:
+                st.code(q["sql"], language="sql")
+            with tab_res:
+                st.dataframe(q["table"], use_container_width=True, hide_index=True)
+
+
+_render_question_drawers()

@@ -115,7 +115,7 @@ with tab_set:
         "Session-Only Gemini API Key (optional, stored only in volatile browser session memory)",
         type="password",
         value=st.session_state.get("universal_gemini_key", ""),
-        placeholder="Paste GEMINI_API_KEY here or set via Render / Streamlit environment variables",
+        placeholder="Paste GEMINI_API_KEY here or configure st.secrets['GEMINI_API_KEY'] in Streamlit Community Cloud",
     )
     if st.button("Save Session Key"):
         st.session_state["universal_gemini_key"] = sess_key.strip()

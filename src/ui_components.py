@@ -39,6 +39,66 @@ def get_universal_workspace():
     return st.session_state["universal_workspace"]
 
 
+def record_runtime_metric(stage: str, duration_ms: float, detail: str = "") -> None:
+    """Record a lightweight session-scoped timing entry for Developer Performance Diagnostics."""
+    import time
+
+    if "qb_runtime_metrics" not in st.session_state:
+        st.session_state["qb_runtime_metrics"] = []
+    st.session_state["qb_runtime_metrics"].append(
+        {
+            "time": time.strftime("%H:%M:%S"),
+            "stage": stage,
+            "ms": round(float(duration_ms), 2),
+            "detail": detail,
+        }
+    )
+    if len(st.session_state["qb_runtime_metrics"]) > 100:
+        st.session_state["qb_runtime_metrics"] = st.session_state["qb_runtime_metrics"][-100:]
+
+
+def render_developer_diagnostics_sidebar() -> None:
+    """Developer-only performance diagnostics panel (shown only when ?dev=1 or explicitly enabled).
+
+    Never exposes API keys, secrets, or sensitive host paths to ordinary users.
+    """
+    qp = st.query_params
+    url_dev = str(qp.get("dev", "")).lower() in ("1", "true", "yes")
+    dev_enabled = st.toggle("Dev Perf Diagnostics", value=url_dev, key="qb_dev_diag_toggle")
+    if not dev_enabled:
+        return
+
+    with st.expander("Performance Telemetry (Dev)", expanded=True):
+        try:
+            state = get_app_state()
+            lt = state["bundle"].get("load_timings", {})
+            df_mb = sum(
+                v.memory_usage(deep=True).sum() / (1024 * 1024)
+                for v in state["bundle"].values()
+                if hasattr(v, "memory_usage")
+            )
+            st.caption(
+                f"**Cache Mode:** `{lt.get('mode', 'unknown')}`  \n"
+                f"**Data Load:** `{lt.get('total_load_ms', 0):.1f} ms` "
+                f"(DL `{lt.get('download_ms', 0):.0f}` · EX `{lt.get('extract_ms', 0):.0f}` · "
+                f"PQ `{lt.get('parquet_load_ms', 0):.0f}` · CLN `{lt.get('clean_ms', 0):.0f}`)  \n"
+                f"**DataFrame RAM:** `{df_mb:.1f} MB`"
+            )
+        except Exception:
+            st.caption("Dataset not yet loaded in this session.")
+
+        metrics = st.session_state.get("qb_runtime_metrics", [])
+        if metrics:
+            import pandas as pd
+
+            st.dataframe(
+                pd.DataFrame(metrics[-12:]).iloc[::-1],
+                use_container_width=True,
+                hide_index=True,
+                height=200,
+            )
+
+
 def render_ask_ai_popover(
     context_id: str,
     label: str,

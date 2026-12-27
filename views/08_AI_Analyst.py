@@ -8,7 +8,7 @@ import os
 import streamlit as st
 
 from src.ai_engine import ask_ai_analyst
-from src.ui_components import get_app_state, get_db_connection, render_page_header
+from src.ui_components import get_app_state, get_db_connection, record_runtime_metric, render_page_header
 
 # 1. Immediate header & UI controls (zero analytical work on initial page load!)
 render_page_header(
@@ -99,6 +99,7 @@ if active_q:
             bundle=state["bundle"],
             api_key_override=user_key if user_key.strip() else None,
         )
+        record_runtime_metric("AI Analyst Response", res.get("duration_ms", 0.0), res.get("mode", "")[:24])
         st.session_state["ai_history"].insert(0, {"question": active_q, "response": res})
 
 if not st.session_state["ai_history"]:

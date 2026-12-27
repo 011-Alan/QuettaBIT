@@ -298,77 +298,81 @@ with tab_wk:
         st.plotly_chart(fig_eg, use_container_width=True)
 
 with tab_store:
-    drill_city = st.selectbox("Inspect City in Detail", options=sel_cities, key="prof_drill_city")
-    drill_key = (drill_city,)
-    with st.spinner(f"Loading dark-store economics for {drill_city}..."):
-        store_df = cached_pnl_by_store(drill_key, weeks=weeks_key)
-        eg_city = cached_pnl_by_experiment_group(drill_key, period_filter="Night").set_index("experiment_group")
+    @st.fragment
+    def _render_store_drilldown(city_opts: list[str], wk_key: tuple[int, ...]) -> None:
+        drill_city = st.selectbox("Inspect City in Detail", options=city_opts, key="prof_drill_city")
+        drill_key = (drill_city,)
+        with st.spinner(f"Loading dark-store economics for {drill_city}..."):
+            store_df = cached_pnl_by_store(drill_key, weeks=wk_key)
+            eg_city = cached_pnl_by_experiment_group(drill_key, period_filter="Night").set_index("experiment_group")
 
-    ctrl_var_cm = float(eg_city.loc["control", "cm_before_store_per_order"]) if "control" in eg_city.index else 61.8
-    breakeven_ord_sn = 2300.0 / max(ctrl_var_cm, 1.0)
-    actual_ord_sn = float(store_df["orders_per_store_night"].mean())
+        ctrl_var_cm = float(eg_city.loc["control", "cm_before_store_per_order"]) if "control" in eg_city.index else 61.8
+        breakeven_ord_sn = 2300.0 / max(ctrl_var_cm, 1.0)
+        actual_ord_sn = float(store_df["orders_per_store_night"].mean())
 
-    d_col1, d_col2 = st.columns([1.15, 1.0])
-    with d_col1:
-        st.markdown(
-            f"**{drill_city} Night Store Economics** — Average density is **{actual_ord_sn:.1f} orders/store-night** "
-            f"vs breakeven threshold of **{breakeven_ord_sn:.1f} orders/store-night** at Control economics (₹25 fee, "
-            f"variable CM ₹{ctrl_var_cm:.2f}/order)."
-        )
-        disp_store = store_df[
-            ["store_id", "orders", "orders_per_store_night", "aov", "cm_before_store_per_order", "night_store_cost_per_order", "cm_per_order", "contribution_margin"]
-        ].rename(
-            columns={
-                "store_id": "Store",
-                "orders": "Night Orders",
-                "orders_per_store_night": "Ord / Store-Night",
-                "aov": "AOV (₹)",
-                "cm_before_store_per_order": "Var CM / Ord (₹)",
-                "night_store_cost_per_order": "Store Cost / Ord (₹)",
-                "cm_per_order": "Net CM / Ord (₹)",
-                "contribution_margin": "Total CM (₹)",
-            }
-        )
-        st.dataframe(
-            disp_store.style.format(
-                {
-                    "Night Orders": "{:,.0f}",
-                    "Ord / Store-Night": "{:.1f}",
-                    "AOV (₹)": "₹{:,.2f}",
-                    "Var CM / Ord (₹)": "₹{:,.2f}",
-                    "Store Cost / Ord (₹)": "₹{:,.2f}",
-                    "Net CM / Ord (₹)": "₹{:,.2f}",
-                    "Total CM (₹)": "₹{:,.0f}",
-                }
-            ),
-            use_container_width=True,
-            hide_index=True,
-        )
-
-    with d_col2:
-        city_hb = cached_pnl_by_hour_band(
-            drill_key, since_launch_only=True, weeks=weeks_key, alloc_mode="equal_hour"
-        )
-        city_hb_night = city_hb[city_hb["period_type"] == "Night"]
-        fig_dh = go.Figure(
-            go.Bar(
-                x=city_hb_night["hour_band"],
-                y=city_hb_night["cm_per_order"],
-                marker_color=[
-                    PALETTE["positive"] if v >= 0 else PALETTE["negative"]
-                    for v in city_hb_night["cm_per_order"]
-                ],
-                text=[
-                    f"₹{v:.1f} ({int(o):,} ord)"
-                    for v, o in zip(city_hb_night["cm_per_order"], city_hb_night["orders"])
-                ],
-                textposition="outside",
+        d_col1, d_col2 = st.columns([1.15, 1.0])
+        with d_col1:
+            st.markdown(
+                f"**{drill_city} Night Store Economics** — Average density is **{actual_ord_sn:.1f} orders/store-night** "
+                f"vs breakeven threshold of **{breakeven_ord_sn:.1f} orders/store-night** at Control economics (₹25 fee, "
+                f"variable CM ₹{ctrl_var_cm:.2f}/order)."
             )
-        )
-        fig_dh.add_hline(y=0, line_color=PALETTE["text_muted"], line_dash="dash")
-        fig_dh.update_layout(yaxis_title="CM / Order (₹, Equal-Hour Split)")
-        apply_plotly_theme(fig_dh, title=f"{drill_city}: Night Hourly Margin Profile", height=300, show_legend=False)
-        st.plotly_chart(fig_dh, use_container_width=True)
+            disp_store = store_df[
+                ["store_id", "orders", "orders_per_store_night", "aov", "cm_before_store_per_order", "night_store_cost_per_order", "cm_per_order", "contribution_margin"]
+            ].rename(
+                columns={
+                    "store_id": "Store",
+                    "orders": "Night Orders",
+                    "orders_per_store_night": "Ord / Store-Night",
+                    "aov": "AOV (₹)",
+                    "cm_before_store_per_order": "Var CM / Ord (₹)",
+                    "night_store_cost_per_order": "Store Cost / Ord (₹)",
+                    "cm_per_order": "Net CM / Ord (₹)",
+                    "contribution_margin": "Total CM (₹)",
+                }
+            )
+            st.dataframe(
+                disp_store.style.format(
+                    {
+                        "Night Orders": "{:,.0f}",
+                        "Ord / Store-Night": "{:.1f}",
+                        "AOV (₹)": "₹{:,.2f}",
+                        "Var CM / Ord (₹)": "₹{:,.2f}",
+                        "Store Cost / Ord (₹)": "₹{:,.2f}",
+                        "Net CM / Ord (₹)": "₹{:,.2f}",
+                        "Total CM (₹)": "₹{:,.0f}",
+                    }
+                ),
+                use_container_width=True,
+                hide_index=True,
+            )
+
+        with d_col2:
+            city_hb = cached_pnl_by_hour_band(
+                drill_key, since_launch_only=True, weeks=wk_key, alloc_mode="equal_hour"
+            )
+            city_hb_night = city_hb[city_hb["period_type"] == "Night"]
+            fig_dh = go.Figure(
+                go.Bar(
+                    x=city_hb_night["hour_band"],
+                    y=city_hb_night["cm_per_order"],
+                    marker_color=[
+                        PALETTE["positive"] if v >= 0 else PALETTE["negative"]
+                        for v in city_hb_night["cm_per_order"]
+                    ],
+                    text=[
+                        f"₹{v:.1f} ({int(o):,} ord)"
+                        for v, o in zip(city_hb_night["cm_per_order"], city_hb_night["orders"])
+                    ],
+                    textposition="outside",
+                )
+            )
+            fig_dh.add_hline(y=0, line_color=PALETTE["text_muted"], line_dash="dash")
+            fig_dh.update_layout(yaxis_title="CM / Order (₹, Equal-Hour Split)")
+            apply_plotly_theme(fig_dh, title=f"{drill_city}: Night Hourly Margin Profile", height=300, show_legend=False)
+            st.plotly_chart(fig_dh, use_container_width=True)
+
+    _render_store_drilldown(sel_cities, weeks_key)
 
 with st.expander("Methodology Note: Store-Night Fixed Cost Allocation & Zero-Order Nights"):
     grid = get_app_state()["bundle"]["store_night_grid"]

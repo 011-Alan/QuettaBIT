@@ -18,17 +18,18 @@ from src.universal.workspace import DatasetRecord, UniversalWorkspace
 
 
 def get_gemini_api_key(override: Optional[str] = None) -> Optional[str]:
+    """Read Gemini API key securely: session override -> st.secrets['GEMINI_API_KEY'] -> env fallback."""
     if override and override.strip():
         return override.strip()
-    key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
-    if key and key.strip():
-        return key.strip()
     try:
         import streamlit as st
         if "GEMINI_API_KEY" in st.secrets and str(st.secrets["GEMINI_API_KEY"]).strip():
             return str(st.secrets["GEMINI_API_KEY"]).strip()
     except Exception:
         pass
+    key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    if key and key.strip():
+        return key.strip()
     return None
 
 
