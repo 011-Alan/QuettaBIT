@@ -7,9 +7,21 @@ In this competition deployment, QuettaBIT analyses **Zippto**, a 10-minute groce
 
 ---
 
+## Competition Submission Deliverables
+
+| Deliverable | Public Link |
+|---|---|
+| **Live Interactive Dashboard (Streamlit Cloud)** | [https://quettabit.streamlit.app](https://quettabit.streamlit.app) |
+| **Final Competition Report (18-Page PDF)** | [reports/Zippto_Night_Owl_Competition_Report.pdf](https://github.com/011-Alan/QuettaBIT/blob/main/reports/Zippto_Night_Owl_Competition_Report.pdf) |
+| **Standalone One-Page CFO Decision Memo** | [reports/cfo_memo.md](https://github.com/011-Alan/QuettaBIT/blob/main/reports/cfo_memo.md) |
+| **Reproducible DuckDB SQL Queries (Q01–Q12)** | [sql/business_queries.sql](https://github.com/011-Alan/QuettaBIT/blob/main/sql/business_queries.sql) |
+| **Public GitHub Repository** | [https://github.com/011-Alan/QuettaBIT](https://github.com/011-Alan/QuettaBIT) |
+
+---
+
 ## Key Analytical Highlights (Verified on Zippto Night Owl v1.1)
 
-- **Data Hygiene:** Reproducible cleaning pipeline transforms **340,249 raw rows** into **316,981 delivered orders** — fixing **102,224 UTC timestamps**, **92,359 city spelling variants**, **3,702 duplicate rows** (incl. 2,569 cross-system `app`/`legacy_pos` dupes), **900 unique QA test orders**, and **10,005 linked refund rows** (resolving a hidden 360-minute refund lag).
+- **Data Hygiene:** Reproducible cleaning pipeline transforms **340,249 raw rows** into **316,981 delivered orders** — fixing **102,224 UTC timestamps**, **102,359 city spelling variants**, **3,702 duplicate rows** (incl. 2,569 cross-system `app`/`legacy_pos` dupes), **900 unique QA test orders**, and **10,005 linked refund rows** (resolving a hidden 360-minute refund lag).
 - **Unit Economics:** Daytime orders earn **+₹97.17/order** (+₹14.03M total), while Night orders lose **−₹21.52/order** (−₹631.5k total) despite **+₹48.71/order** positive variable margin — driven by ₹2,060,800 in fixed night store overhead (896 store-nights × ₹2,300) and waived ₹25 delivery fees.
 - **City Dispersion:** **Hyderabad (−₹52.14/order)** and **Gurugram (−₹50.65/order)** drive 83.8% of night losses due to half the store-night density (~23 vs 40–45 orders/store-night) of **Bengaluru (−₹1.77/order)** and **Mumbai (−₹9.41/order)** — both of which are already profitable in the Control arm (+₹10.67 and +₹4.52/order).
 - **Experiment Novelty Decay:** Free delivery lifted cumulative night orders/user by **+14.85%** (`0.7467` vs `0.6501`, `p = 1.66e-10`), but weekly lift collapsed from **+36.57% in Week 9 to −0.03% in Week 16** (slope −4.26 pp/week, `p = 0.002`) while destroying **−₹12.48/assigned user** in variable margin.
@@ -47,8 +59,9 @@ QuettaBIT/
 │   └── ui_components.py                # Pure-black (#000000) workstation CSS, KPI cards, Plotly theme helper
 ├── sql/business_queries.sql            # Standalone reproducible DuckDB SQL script
 ├── reports/
-│   ├── cfo_memo.md                     # One-page executive CFO decision memo
-│   └── competition_report.md           # Full competition analytical & AI-judgment report
+│   ├── Zippto_Night_Owl_Competition_Report.pdf  # Final 18-page publication-ready competition report PDF
+│   ├── cfo_memo.md                              # One-page executive CFO decision memo
+│   └── competition_report.md                    # Markdown analytical & AI-judgment report source
 ├── tests/test_analytics.py             # Automated SQL == Pandas & unit-economics test suite
 ├── .streamlit/config.toml              # Pure-black (#000000) enterprise workstation theme
 ├── requirements.txt
@@ -63,7 +76,7 @@ QuettaBIT/
 |---|---|
 | Application & UI | Python 3.11, Streamlit (multipage `st.navigation`, custom enterprise CSS) |
 | Data & Analytical SQL | Pandas, NumPy, DuckDB (in-memory analytical SQL) |
-| Visualization | Plotly (interactive dark-navy themed charts) |
+| Visualization | Plotly (interactive pure-black `#000000` themed charts) |
 | Statistics & Forecasting | SciPy, Statsmodels (Holt Exponential Smoothing), Scikit-learn (Ridge) |
 | AI Decision Assistant | Google Gemini API (`google-genai`) + Verified Deterministic Engine fallback |
 
