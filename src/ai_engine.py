@@ -555,18 +555,34 @@ STRICT RELIABILITY RULES:
         from google.genai import types
 
         client = genai.Client(api_key=api_key)
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=user_prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=system_prompt,
-                temperature=0.1,
-                response_mime_type="application/json",
-            ),
-        )
+        response = None
+        used_model = "gemini-2.5-flash"
+        last_exc: Optional[Exception] = None
+        for model_name in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=user_prompt,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_prompt,
+                        temperature=0.1,
+                        response_mime_type="application/json",
+                    ),
+                )
+                used_model = model_name
+                break
+            except Exception as model_exc:
+                last_exc = model_exc
+                err_str = str(model_exc)
+                # Only retry another model on model-not-found (404) or rate-limit/quota (429)
+                if "404" in err_str or "NOT_FOUND" in err_str or "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
+                    continue
+                raise
+        if response is None:
+            raise last_exc or RuntimeError("No Gemini model responded.")
         parsed = json.loads(response.text)
         result_obj = {
-            "mode": "Google Gemini 2.5 Flash + Verified Python/DuckDB Tools",
+            "mode": f"Google {used_model} + Verified Python/DuckDB Tools",
             "can_answer": True,
             "verified_findings": parsed.get("verified_findings", deterministic["verified_findings"]),
             "statistical_findings": parsed.get("statistical_findings", deterministic["statistical_findings"]),
@@ -583,9 +599,20 @@ STRICT RELIABILITY RULES:
         _GEMINI_RESPONSE_CACHE[cache_key] = result_obj
         return result_obj
     except Exception as exc:
-        deterministic["mode"] = f"Verified Deterministic Engine (Gemini fallback: {type(exc).__name__})"
+        code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+        status = getattr(exc, "status", None)
+        short_reason = f"{type(exc).__name__}"
+        if code:
+            short_reason += f" {code}"
+        if status:
+            short_reason += f" ({status})"
+        elif not code:
+            msg = str(exc).replace(api_key, "***")[:120]
+            if msg:
+                short_reason += f": {msg}"
+        deterministic["mode"] = f"Verified Deterministic Engine (Gemini fallback: {short_reason})"
         deterministic["assumptions_and_limitations"].append(
-            f"Gemini synthesis unavailable ({type(exc).__name__}); displayed response is synthesized directly from verified Python/DuckDB outputs."
+            f"Gemini synthesis unavailable ({short_reason}); displayed response is synthesized directly from verified Python/DuckDB outputs."
         )
         deterministic["duration_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
         return deterministic
