@@ -15,7 +15,7 @@ from src.cached_queries import (
     cached_pnl_by_week,
     cached_weekly_novelty,
 )
-from src.config import CANONICAL_CITIES, PALETTE
+from src.config import CANONICAL_CITIES, HOUR_BANDS, PALETTE
 from src.ui_components import (
     apply_plotly_theme,
     format_inr,
@@ -56,19 +56,61 @@ with f_col3:
         key="exec_period",
     )
 
+# Second compact filter row: Week Range, Hour Band, and Experiment Group (M5 full filter compliance)
+all_hour_band_labels = [label for label, _ in HOUR_BANDS]
+since_launch_only = window_mode.startswith("Since Launch")
+min_wk = 9 if since_launch_only else 1
+
+f2_col1, f2_col2, f2_col3 = st.columns([1.4, 2.4, 1.4])
+with f2_col1:
+    exec_wk_range = st.slider(
+        "Week Range",
+        min_value=min_wk,
+        max_value=16,
+        value=(min_wk, 16),
+        key=f"exec_wks_{min_wk}",
+    )
+with f2_col2:
+    selected_hour_bands = st.multiselect(
+        "Hour Band Filter (Optional)",
+        options=all_hour_band_labels,
+        default=[],
+        placeholder="All Hour Bands",
+        key="exec_hour_bands",
+    )
+with f2_col3:
+    exp_filter = st.selectbox(
+        "Experiment Group",
+        options=["All Users", "free_delivery", "control"],
+        key="exec_exp_group",
+    )
+
 if not selected_cities:
     st.warning("Select at least one city to display metrics.")
     st.stop()
 
 cities_key = tuple(sorted(selected_cities))
-since_launch_only = window_mode.startswith("Since Launch")
+weeks_key = tuple(range(exec_wk_range[0], exec_wk_range[1] + 1))
+hb_key = tuple(sorted(selected_hour_bands)) if selected_hour_bands else None
+exp_key = (exp_filter,) if exp_filter != "All Users" else None
 
 # 2. Load & display Primary KPI Cards first (cached)
 with st.spinner("Loading business metrics..."):
-    pnl_view = cached_exec_kpis(cities_key, since_launch_only, period_scope)
+    pnl_view = cached_exec_kpis(
+        cities_key,
+        since_launch_only,
+        period_scope,
+        weeks=weeks_key,
+        hour_bands=hb_key,
+        experiment_groups=exp_key,
+    )
     cust_kpis = cached_customer_kpis(cities_key)
 
-if period_scope.startswith("Night"):
+if hb_key is not None or exp_key is not None or exec_wk_range != (min_wk, 16):
+    repeat_label = "Repeat Customer Rate (Filtered)"
+    repeat_val = f"{pnl_view['slice_repeat_rate_pct']:.1f}%"
+    repeat_delta = f"{pnl_view['slice_active_customers']:,} active customers in slice"
+elif period_scope.startswith("Night"):
     repeat_label = "Night Repeat Rate"
     repeat_val = f"{cust_kpis['night_repeat_rate_pct']:.1f}%"
     repeat_delta = f"{cust_kpis['night_repeat_users']:,} / {cust_kpis['night_users']:,} night buyers"

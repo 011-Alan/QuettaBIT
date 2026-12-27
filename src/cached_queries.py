@@ -53,6 +53,9 @@ def cached_exec_kpis(
     cities: Tuple[str, ...],
     since_launch_only: bool,
     period_scope: str,
+    weeks: Optional[Tuple[int, ...]] = None,
+    hour_bands: Optional[Tuple[str, ...]] = None,
+    experiment_groups: Optional[Tuple[str, ...]] = None,
 ) -> Dict[str, Any]:
     state = get_app_state()
     delivered = state["bundle"]["orders_delivered"]
@@ -62,18 +65,45 @@ def cached_exec_kpis(
     grid_f = grid[grid["city"].isin(cities)]
     if since_launch_only:
         df_f = df_f[df_f["since_launch"]]
+    if weeks is not None:
+        df_f = df_f[df_f["week_num"].isin(weeks)]
+        grid_f = grid_f[grid_f["week_num"].isin(weeks)]
+    if hour_bands is not None:
+        df_f = df_f[df_f["hour_band"].isin(hour_bands)]
+    if experiment_groups is not None:
+        df_f = df_f[df_f["experiment_group"].isin(experiment_groups)]
 
+    # Compute exact store-night cost liability for the active slice
+    # If hour_bands or experiment_groups subset night orders, allocate store cost proportionally
+    base_night_cost = float(grid_f["night_store_cost"].sum())
     if period_scope.startswith("Night"):
         df_view = df_f[df_f["is_night"]]
-        store_cost_view = float(grid_f["night_store_cost"].sum())
+        store_cost_view = (
+            float(df_view["allocated_night_store_cost"].sum())
+            if (hour_bands is not None or experiment_groups is not None)
+            else base_night_cost
+        )
     elif period_scope.startswith("Day"):
         df_view = df_f[~df_f["is_night"]]
         store_cost_view = 0.0
     else:
         df_view = df_f
-        store_cost_view = float(grid_f["night_store_cost"].sum())
+        store_cost_view = (
+            float(df_view["allocated_night_store_cost"].sum())
+            if (hour_bands is not None or experiment_groups is not None)
+            else base_night_cost
+        )
 
-    return compute_pnl_summary(df_view, store_cost_view)
+    summary = compute_pnl_summary(df_view, store_cost_view)
+    # Filtered repeat customer rate on the active slice
+    if len(df_view) > 0:
+        cust_counts = df_view.groupby("customer_id").size()
+        summary["slice_repeat_rate_pct"] = float((cust_counts >= 2).mean() * 100.0)
+        summary["slice_active_customers"] = int(len(cust_counts))
+    else:
+        summary["slice_repeat_rate_pct"] = 0.0
+        summary["slice_active_customers"] = 0
+    return summary
 
 
 @st.cache_data(show_spinner=False)
