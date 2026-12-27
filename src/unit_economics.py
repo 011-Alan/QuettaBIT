@@ -1,8 +1,8 @@
-"""Complete unit-economics and P&L build-up calculations for Zippto."""
+"""Vectorized unit-economics and P&L build-up calculations for Zippto."""
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -18,25 +18,70 @@ def _filter_orders_and_grid(
     weeks: Optional[List[int]] = None,
     experiment_groups: Optional[List[str]] = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Filter delivered orders and store-night grid consistently."""
-    df = delivered
-    grid = store_night_grid
-
+    """Filter delivered orders and store-night grid using a single combined boolean mask."""
+    mask = np.ones(len(delivered), dtype=bool)
     if since_launch_only:
-        df = df[df["since_launch"]]
-
+        mask &= delivered["since_launch"].to_numpy(dtype=bool)
     if cities:
-        df = df[df["city"].isin(cities)]
-        grid = grid[grid["city"].isin(cities)]
-
+        mask &= delivered["city"].isin(cities).to_numpy()
     if weeks:
-        df = df[df["week_num"].isin(weeks)]
-        grid = grid[grid["week_num"].isin(weeks)]
-
+        mask &= delivered["week_num"].isin(weeks).to_numpy()
     if experiment_groups:
-        df = df[df["experiment_group"].isin(experiment_groups)]
+        mask &= delivered["experiment_group"].isin(experiment_groups).to_numpy()
+    df = delivered.loc[mask]
 
+    g_mask = np.ones(len(store_night_grid), dtype=bool)
+    if cities:
+        g_mask &= store_night_grid["city"].isin(cities).to_numpy()
+    if weeks:
+        g_mask &= store_night_grid["week_num"].isin(weeks).to_numpy()
+    grid = store_night_grid.loc[g_mask]
     return df, grid
+
+
+def _finalize_pnl_columns(agg: pd.DataFrame) -> pd.DataFrame:
+    """Compute derived per-order and percentage unit-economics metrics vectorized."""
+    n = agg["orders"].replace(0, np.nan)
+    agg["net_gmv_after_discount"] = agg["gmv"] - agg["discount"]
+    agg["net_gmv_after_refund"] = agg["gmv"] - agg["refunded_gmv"]
+    agg["cm_before_store"] = agg["net_revenue"] - agg["rider_cost"] - agg["packaging_cost"]
+    agg["contribution_margin"] = agg["cm_before_store"] - agg["night_store_cost"]
+
+    agg["aov"] = (agg["gmv"] / n).fillna(0.0)
+    agg["discount_per_order"] = (agg["discount"] / n).fillna(0.0)
+    agg["delivery_fee_per_order"] = (agg["delivery_fee"] / n).fillna(0.0)
+    agg["net_revenue_per_order"] = (agg["net_revenue"] / n).fillna(0.0)
+    agg["rider_cost_per_order"] = (agg["rider_cost"] / n).fillna(0.0)
+    agg["packaging_cost_per_order"] = (agg["packaging_cost"] / n).fillna(0.0)
+    agg["night_store_cost_per_order"] = (agg["night_store_cost"] / n).fillna(0.0)
+    agg["cm_before_store_per_order"] = (agg["cm_before_store"] / n).fillna(0.0)
+    agg["cm_per_order"] = (agg["contribution_margin"] / n).fillna(0.0)
+    agg["cm_pct_of_net_revenue"] = (
+        agg["contribution_margin"] / agg["net_revenue"].replace(0, np.nan) * 100.0
+    ).fillna(0.0)
+    agg["cm_pct_of_gmv"] = (
+        agg["contribution_margin"] / agg["gmv"].replace(0, np.nan) * 100.0
+    ).fillna(0.0)
+    agg["refund_rate_pct"] = (
+        agg["refunded_gmv"] / agg["gmv"].replace(0, np.nan) * 100.0
+    ).fillna(0.0)
+    agg["on_time_pct"] = (agg["on_time_orders"] / n * 100.0).fillna(0.0)
+    return agg.drop(columns=["on_time_orders"])
+
+
+def _group_order_agg(df: pd.DataFrame, group_cols: List[str]) -> pd.DataFrame:
+    return df.groupby(group_cols, as_index=False, observed=True).agg(
+        orders=("order_id", "count"),
+        gmv=("gmv", "sum"),
+        discount=("discount", "sum"),
+        refunded_gmv=("refund_amount", "sum"),
+        gross_margin_goods=("gross_margin_goods", "sum"),
+        delivery_fee=("delivery_fee", "sum"),
+        net_revenue=("net_revenue", "sum"),
+        rider_cost=("rider_cost_per_order", "sum"),
+        packaging_cost=("packaging_cost", "sum"),
+        on_time_orders=("is_on_time", "sum"),
+    )
 
 
 def compute_pnl_summary(
@@ -99,24 +144,33 @@ def pnl_by_period(
     cities: Optional[List[str]] = None,
     weeks: Optional[List[int]] = None,
 ) -> pd.DataFrame:
-    """Day vs Night complete P&L comparison using full store-night cost liability."""
+    """Day vs Night complete P&L comparison using a single vectorized groupby."""
     df, grid = _filter_orders_and_grid(
         delivered, store_night_grid, since_launch_only, cities, weeks
     )
     total_night_store_cost = float(grid["night_store_cost"].sum())
 
-    rows = []
-    for period, store_cost in [("Day", 0.0), ("Night", total_night_store_cost)]:
-        sub = df[df["period_type"] == period]
-        summary = compute_pnl_summary(sub, store_cost)
-        summary["period_type"] = period
-        rows.append(summary)
+    agg = _group_order_agg(df, ["period_type"])
+    # Ensure both Day and Night rows exist even if one is empty
+    for p in ("Day", "Night"):
+        if p not in agg["period_type"].values:
+            agg = pd.concat(
+                [agg, pd.DataFrame([{"period_type": p, "orders": 0, "gmv": 0.0, "discount": 0.0,
+                                     "refunded_gmv": 0.0, "gross_margin_goods": 0.0, "delivery_fee": 0.0,
+                                     "net_revenue": 0.0, "rider_cost": 0.0, "packaging_cost": 0.0,
+                                     "on_time_orders": 0}])],
+                ignore_index=True,
+            )
 
-    # Also add Overall
-    overall = compute_pnl_summary(df, total_night_store_cost)
-    overall["period_type"] = "All Orders"
-    rows.append(overall)
-    return pd.DataFrame(rows)
+    # Append All Orders row
+    all_row = {col: agg[col].sum() for col in agg.columns if col != "period_type"}
+    all_row["period_type"] = "All Orders"
+    agg = pd.concat([agg, pd.DataFrame([all_row])], ignore_index=True)
+
+    agg["night_store_cost"] = np.where(
+        agg["period_type"] == "Day", 0.0, total_night_store_cost
+    )
+    return _finalize_pnl_columns(agg)
 
 
 def pnl_by_city(
@@ -126,39 +180,34 @@ def pnl_by_city(
     since_launch_only: bool = True,
     weeks: Optional[List[int]] = None,
 ) -> pd.DataFrame:
-    """City-level profitability (supports 'Night', 'Day', or 'All')."""
+    """City-level profitability (single-pass vectorized groupby)."""
     df, grid = _filter_orders_and_grid(
         delivered, store_night_grid, since_launch_only, None, weeks
     )
     if period_filter in ("Night", "Day"):
         df = df[df["period_type"] == period_filter]
 
-    rows = []
-    for city in sorted(df["city"].dropna().unique()):
-        sub = df[df["city"] == city]
-        if period_filter == "Day":
-            sn_cost = 0.0
-            sn_count = 0
-            zero_sn = 0
-        else:
-            c_grid = grid[grid["city"] == city]
-            sn_cost = float(c_grid["night_store_cost"].sum())
-            sn_count = int(len(c_grid))
-            zero_sn = int(c_grid["is_zero_order_night"].sum())
-
-        summary = compute_pnl_summary(sub, sn_cost)
-        summary["city"] = city
-        summary["store_nights"] = sn_count
-        summary["zero_order_store_nights"] = zero_sn
-        summary["orders_per_store_night"] = (
-            summary["orders"] / sn_count if sn_count else np.nan
+    agg = _group_order_agg(df, ["city"])
+    if period_filter == "Day":
+        agg["night_store_cost"] = 0.0
+        agg["store_nights"] = 0
+        agg["zero_order_store_nights"] = 0
+    else:
+        g_city = grid.groupby("city", as_index=False, observed=True).agg(
+            night_store_cost=("night_store_cost", "sum"),
+            store_nights=("store_id", "count"),
+            zero_order_store_nights=("is_zero_order_night", "sum"),
         )
-        rows.append(summary)
+        agg = agg.merge(g_city, on="city", how="left")
+        agg["night_store_cost"] = agg["night_store_cost"].fillna(0.0)
+        agg["store_nights"] = agg["store_nights"].fillna(0).astype(int)
+        agg["zero_order_store_nights"] = agg["zero_order_store_nights"].fillna(0).astype(int)
 
-    res = pd.DataFrame(rows)
-    if not res.empty:
-        res = res.sort_values("cm_per_order", ascending=True).reset_index(drop=True)
-    return res
+    agg = _finalize_pnl_columns(agg)
+    agg["orders_per_store_night"] = np.where(
+        agg["store_nights"] > 0, agg["orders"] / agg["store_nights"], np.nan
+    )
+    return agg.sort_values("cm_per_order", ascending=True).reset_index(drop=True)
 
 
 def pnl_by_hour_band(
@@ -169,40 +218,50 @@ def pnl_by_hour_band(
     weeks: Optional[List[int]] = None,
     night_allocation_mode: str = "equal_hour",
 ) -> pd.DataFrame:
-    """Profitability by hour band.
-
-    `night_allocation_mode`:
-      - 'equal_hour': splits ₹2,300/store-night equally across the 4 operating night hours
-        (₹575 per store-night-hour), revealing true marginal economics of keeping stores open at 02:00-04:00.
-      - 'proportional': allocates store-night fixed cost proportionally by order volume.
-    """
+    """Profitability by hour band using single-pass groupby."""
     df, grid = _filter_orders_and_grid(
         delivered, store_night_grid, since_launch_only, cities, weeks
     )
     total_night_store_cost = float(grid["night_store_cost"].sum())
-    total_night_orders = int((df["is_night"]).sum())
+    total_night_orders = int(df["is_night"].sum())
 
-    rows = []
+    agg = _group_order_agg(df, ["hour_band"])
+    meta_rows = []
     for label, hours in HOUR_BANDS:
-        sub = df[df["hour_ist"].isin(hours)]
         is_night_band = all(h in NIGHT_HOURS_IST for h in hours)
-        if not is_night_band:
-            alloc_cost = 0.0
-        elif night_allocation_mode == "equal_hour":
-            alloc_cost = total_night_store_cost * (len(hours) / len(NIGHT_HOURS_IST))
-        else:
-            alloc_cost = (
-                total_night_store_cost * (len(sub) / total_night_orders)
-                if total_night_orders
-                else 0.0
-            )
-        summary = compute_pnl_summary(sub, alloc_cost)
-        summary["hour_band"] = label
-        summary["period_type"] = "Night" if is_night_band else "Day"
-        summary["start_hour"] = min(hours)
-        rows.append(summary)
+        meta_rows.append(
+            {
+                "hour_band": label,
+                "period_type": "Night" if is_night_band else "Day",
+                "start_hour": min(hours),
+                "n_hours": len(hours),
+            }
+        )
+    meta_df = pd.DataFrame(meta_rows)
+    res = meta_df.merge(agg, on="hour_band", how="left")
+    num_cols = [
+        "orders", "gmv", "discount", "refunded_gmv", "gross_margin_goods",
+        "delivery_fee", "net_revenue", "rider_cost", "packaging_cost", "on_time_orders",
+    ]
+    for c in num_cols:
+        res[c] = res[c].fillna(0.0)
 
-    return pd.DataFrame(rows)
+    if night_allocation_mode == "equal_hour":
+        res["night_store_cost"] = np.where(
+            res["period_type"] == "Night",
+            total_night_store_cost * (res["n_hours"] / len(NIGHT_HOURS_IST)),
+            0.0,
+        )
+    else:
+        res["night_store_cost"] = np.where(
+            res["period_type"] == "Night",
+            (total_night_store_cost * res["orders"] / total_night_orders)
+            if total_night_orders
+            else 0.0,
+            0.0,
+        )
+
+    return _finalize_pnl_columns(res).drop(columns=["n_hours"])
 
 
 def pnl_by_week(
@@ -212,26 +271,28 @@ def pnl_by_week(
     since_launch_only: bool = False,
     cities: Optional[List[str]] = None,
 ) -> pd.DataFrame:
-    """Weekly profitability trend across Weeks 1–16 (or 9–16)."""
+    """Weekly profitability trend using single-pass groupby."""
     df, grid = _filter_orders_and_grid(
         delivered, store_night_grid, since_launch_only, cities, None
     )
     if period_filter in ("Night", "Day"):
         df = df[df["period_type"] == period_filter]
 
-    rows = []
-    for wk in sorted(df["week_num"].unique()):
-        sub = df[df["week_num"] == wk]
-        if period_filter == "Day" or wk < 9:
-            sn_cost = 0.0
-        else:
-            sn_cost = float(grid.loc[grid["week_num"] == wk, "night_store_cost"].sum())
-        summary = compute_pnl_summary(sub, sn_cost)
-        summary["week_num"] = int(wk)
-        summary["week_label"] = f"W{int(wk):02d}"
-        summary["week_start"] = sub["order_date"].min()
-        rows.append(summary)
-    return pd.DataFrame(rows)
+    agg = _group_order_agg(df, ["week_num"])
+    wk_start = df.groupby("week_num", as_index=False)["order_date"].min().rename(
+        columns={"order_date": "week_start"}
+    )
+    agg = agg.merge(wk_start, on="week_num", how="left")
+
+    if period_filter == "Day":
+        agg["night_store_cost"] = 0.0
+    else:
+        g_wk = grid.groupby("week_num", as_index=False)["night_store_cost"].sum()
+        agg = agg.merge(g_wk, on="week_num", how="left")
+        agg["night_store_cost"] = agg["night_store_cost"].fillna(0.0)
+
+    agg["week_label"] = agg["week_num"].apply(lambda w: f"W{int(w):02d}")
+    return _finalize_pnl_columns(agg).sort_values("week_num").reset_index(drop=True)
 
 
 def pnl_by_store(
@@ -246,24 +307,23 @@ def pnl_by_store(
     )
     df_night = df[df["is_night"]]
 
-    rows = []
-    for (city, store_id), g_sub in grid.groupby(["city", "store_id"]):
-        sub = df_night[df_night["store_id"] == store_id]
-        sn_cost = float(g_sub["night_store_cost"].sum())
-        sn_count = int(len(g_sub))
-        summary = compute_pnl_summary(sub, sn_cost)
-        summary["city"] = city
-        summary["store_id"] = store_id
-        summary["store_nights"] = sn_count
-        summary["orders_per_store_night"] = (
-            summary["orders"] / sn_count if sn_count else 0.0
-        )
-        rows.append(summary)
+    g_store = grid.groupby(["city", "store_id"], as_index=False, observed=True).agg(
+        night_store_cost=("night_store_cost", "sum"),
+        store_nights=("order_date", "count"),
+    )
+    agg = _group_order_agg(df_night, ["store_id"])
+    res = g_store.merge(agg, on="store_id", how="left")
+    for c in [
+        "orders", "gmv", "discount", "refunded_gmv", "gross_margin_goods",
+        "delivery_fee", "net_revenue", "rider_cost", "packaging_cost", "on_time_orders",
+    ]:
+        res[c] = res[c].fillna(0.0)
 
-    res = pd.DataFrame(rows)
-    if not res.empty:
-        res = res.sort_values("cm_per_order", ascending=True).reset_index(drop=True)
-    return res
+    res = _finalize_pnl_columns(res)
+    res["orders_per_store_night"] = np.where(
+        res["store_nights"] > 0, res["orders"] / res["store_nights"], 0.0
+    )
+    return res.sort_values("cm_per_order", ascending=True).reset_index(drop=True)
 
 
 def pnl_by_experiment_group(
@@ -279,19 +339,10 @@ def pnl_by_experiment_group(
     if period_filter in ("Night", "Day"):
         df = df[df["period_type"] == period_filter]
 
-    total_sn_cost = (
-        0.0 if period_filter == "Day" else float(grid["night_store_cost"].sum())
+    total_sn_cost = 0.0 if period_filter == "Day" else float(grid["night_store_cost"].sum())
+    agg = _group_order_agg(df, ["experiment_group"])
+    tot_ord = agg["orders"].sum()
+    agg["night_store_cost"] = (
+        total_sn_cost * (agg["orders"] / tot_ord) if tot_ord else 0.0
     )
-    total_orders = len(df)
-
-    rows = []
-    for grp in ["control", "free_delivery"]:
-        sub = df[df["experiment_group"] == grp]
-        # Allocate shared fixed store cost proportionally by order share for per-group P&L view
-        alloc_cost = (
-            total_sn_cost * (len(sub) / total_orders) if total_orders else 0.0
-        )
-        summary = compute_pnl_summary(sub, alloc_cost)
-        summary["experiment_group"] = grp
-        rows.append(summary)
-    return pd.DataFrame(rows)
+    return _finalize_pnl_columns(agg).sort_values("experiment_group").reset_index(drop=True)

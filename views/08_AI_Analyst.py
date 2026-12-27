@@ -1,4 +1,4 @@
-"""Page 8: AI Business Analyst — Controlled Gemini + Verified Python/DuckDB Engine."""
+"""Page 8: AI Business Analyst — On-Demand Lazy Execution over Verified Python/DuckDB Tools."""
 
 from __future__ import annotations
 
@@ -8,12 +8,9 @@ import os
 import streamlit as st
 
 from src.ai_engine import ask_ai_analyst
-from src.ui_components import get_app_state, render_page_header
+from src.ui_components import get_app_state, get_db_connection, render_page_header
 
-state = get_app_state()
-bundle = state["bundle"]
-db = state["db"]
-
+# 1. Immediate header & UI controls (zero analytical work on initial page load!)
 render_page_header(
     eyebrow="AI Decision Intelligence · Gemini Interprets, Python & SQL Verify",
     title="QuettaBIT AI Business Analyst",
@@ -23,7 +20,6 @@ render_page_header(
     ),
 )
 
-# Check Gemini availability cleanly without exposing keys
 has_env_key = bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
 has_secret_key = False
 try:
@@ -62,7 +58,6 @@ st.markdown(
 )
 st.markdown("<div style='height: 0.7rem;'></div>", unsafe_allow_html=True)
 
-# Curated Executive Prompts
 EXAMPLE_QUESTIONS = [
     "Why are night operations losing money?",
     "Which city should Zippto prioritise?",
@@ -84,7 +79,6 @@ for idx, ex_q in enumerate(EXAMPLE_QUESTIONS):
     if q_cols[idx % 2].button(ex_q, use_container_width=True, key=f"ex_q_{idx}"):
         triggered_question = ex_q
 
-# Custom question input bar
 with st.form("ai_question_form", clear_on_submit=True):
     q_input = st.text_input(
         "Or Ask Any Custom Business Question",
@@ -93,25 +87,27 @@ with st.form("ai_question_form", clear_on_submit=True):
     )
     submitted = st.form_submit_button("Analyze with Verified Data", type="primary")
 
+# 2. Lazy execution: only fetch DB/state & run analytical tools when user asks a question!
 active_q = triggered_question or (q_input.strip() if submitted and q_input.strip() else None)
 if active_q:
     with st.spinner("Executing verified Python/DuckDB functions and synthesising briefing..."):
+        state = get_app_state()
+        db = get_db_connection()
         res = ask_ai_analyst(
             active_q,
             db=db,
-            bundle=bundle,
+            bundle=state["bundle"],
             api_key_override=user_key if user_key.strip() else None,
         )
         st.session_state["ai_history"].insert(0, {"question": active_q, "response": res})
 
-# Render history (or helpful initial empty state)
 if not st.session_state["ai_history"]:
     st.info(
         "Select one of the executive questions above or type your own business question to run a verified briefing. "
         "Try also testing data honesty with an out-of-scope question (e.g., *'What is our SKU-level margin or competitor Blinkit's warehouse rent?'*)."
     )
 else:
-    for item_idx, item in enumerate(st.session_state["ai_history"]):
+    for item in st.session_state["ai_history"]:
         q_txt = item["question"]
         r = item["response"]
         st.markdown("---")

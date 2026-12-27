@@ -1,27 +1,25 @@
-"""Page 6: All 12 Mandatory Business Questions — Structured Answer Table & Live DuckDB SQL."""
+"""Page 6: All 12 Mandatory Business Questions — Cached DuckDB SQL Ledger."""
 
 from __future__ import annotations
 
 import pandas as pd
 import streamlit as st
 
-from src.metrics import compute_all_business_questions
-from src.ui_components import get_app_state, render_kpi_row, render_page_header
+from src.cached_queries import cached_business_questions
+from src.ui_components import render_kpi_row, render_page_header
 
-state = get_app_state()
-bundle = state["bundle"]
-db = state["db"]
-
+# 1. Render header immediately
 render_page_header(
     eyebrow="Competition Mandatory Deliverables · SQL-Verified Answers",
     title="The 12 Business Questions — Verified Answer Ledger",
     subtitle=(
-        "Every answer below is executed live against QuettaBIT's in-memory DuckDB analytical engine "
-        "on cleaned Zippto data and cross-verified against independent Pandas calculations."
+        "Every answer below is executed against QuettaBIT's in-memory DuckDB analytical engine "
+        "on cleaned Zippto data, cached for instant access, and cross-verified against Pandas."
     ),
 )
 
-questions = compute_all_business_questions(db, bundle)
+with st.spinner("Executing verified DuckDB business queries..."):
+    questions = cached_business_questions()
 
 render_kpi_row(
     [
@@ -69,7 +67,6 @@ summary_df = pd.DataFrame(
 
 st.dataframe(summary_df, use_container_width=True, hide_index=True, height=465)
 
-# Export button
 csv_bytes = summary_df.to_csv(index=False).encode("utf-8")
 st.download_button(
     label="Download Verified 12-Question Answer Table (CSV)",
@@ -96,7 +93,7 @@ for q in questions:
         if needle not in hay:
             continue
 
-    with st.expander(f"Q{q['q_num']:02d}. {q['question']}  —  {q['answer']}", expanded=(q["q_num"] in (6, 7, 12))):
+    with st.expander(f"Q{q['q_num']:02d}. {q['question']}  —  {q['answer']}", expanded=(q["q_num"] == 6)):
         st.markdown(f"**Verified Answer:** `{q['answer']}`")
         st.markdown(f"**Filters & Scope:** {q['filters']}")
         st.markdown(f"**Analytical Interpretation:** {q['interpretation']}")

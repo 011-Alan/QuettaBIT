@@ -7,25 +7,27 @@ from typing import Any, Dict, List, Optional
 import plotly.graph_objects as go
 import streamlit as st
 
+from src.cache_store import load_or_build_cleaned_state
 from src.config import PALETTE
-from src.data_cleaning import run_cleaning_pipeline
-from src.data_loader import load_raw_dataset
 from src.database import QuettaDB
-from src.validation import validate_cleaned_dataset
 
 
-@st.cache_resource(show_spinner="Loading & verifying Zippto dataset (340k rows)...")
+@st.cache_resource(show_spinner=False)
 def get_app_state() -> Dict[str, Any]:
-    """Load raw files once, run reproducible cleaning & validation, and build DuckDB."""
-    raw = load_raw_dataset()
-    bundle = run_cleaning_pipeline(raw)
-    validation_checks = validate_cleaned_dataset(bundle)
-    db = QuettaDB(bundle)
+    """Load pre-cleaned Parquet tables (or build once from raw CSV) and cache in memory."""
+    bundle, validation_checks, from_cache = load_or_build_cleaned_state()
     return {
         "bundle": bundle,
-        "db": db,
         "validation": validation_checks,
+        "from_parquet_cache": from_cache,
     }
+
+
+@st.cache_resource(show_spinner=False)
+def get_db_connection() -> QuettaDB:
+    """Lazily initialize and cache the reusable in-memory DuckDB analytical engine."""
+    state = get_app_state()
+    return QuettaDB(state["bundle"])
 
 
 def format_inr(value: float, decimals: int = 0, compact: bool = False) -> str:

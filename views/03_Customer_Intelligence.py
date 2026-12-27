@@ -1,4 +1,4 @@
-"""Page 3: Customer Intelligence & Bonus A — Night-to-Day Purchasing Behaviour."""
+"""Page 3: Customer Intelligence — Cached & Progressive Retention + Bonus A."""
 
 from __future__ import annotations
 
@@ -7,26 +7,20 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from src.config import CANONICAL_CITIES, PALETTE
-from src.customer_analysis import (
-    analyze_night_to_day_behavior,
-    build_customer_summary,
-    compute_customer_kpis,
-    compute_night_cohort_retention,
+from src.cached_queries import (
+    cached_cohort_retention,
+    cached_customer_kpis,
+    cached_customer_summary,
+    cached_night_to_day,
 )
+from src.config import CANONICAL_CITIES, PALETTE
 from src.ui_components import (
     apply_plotly_theme,
-    format_inr,
-    get_app_state,
     render_kpi_row,
     render_page_header,
 )
 
-state = get_app_state()
-bundle = state["bundle"]
-delivered = bundle["orders_delivered"]
-customers = bundle["customers"]
-
+# 1. Immediate header & filter bar
 render_page_header(
     eyebrow="Customer Intelligence · Retention & Cross-Channel Behaviour",
     title="Customer Frequency, Retention Cohorts & Night-to-Day Analysis",
@@ -43,12 +37,12 @@ if not sel_cities:
     st.warning("Select at least one city.")
     st.stop()
 
-cust_df = build_customer_summary(delivered, customers, cities=sel_cities)
-kpis = compute_customer_kpis(cust_df)
-n2d = analyze_night_to_day_behavior(cust_df)
-cohort_ret = compute_night_cohort_retention(delivered, cities=sel_cities)
+cities_key = tuple(sorted(sel_cities))
 
-# Top KPI Cards
+# 2. Primary KPIs first (cached)
+with st.spinner("Calculating customer retention metrics..."):
+    kpis = cached_customer_kpis(cities_key)
+
 render_kpi_row(
     [
         {
@@ -78,13 +72,14 @@ render_kpi_row(
     ]
 )
 
-# --------------------------------------------------------------------------
-# BONUS A: Do Customers Who Order at Night Also Order More During the Day?
-# --------------------------------------------------------------------------
+# 3. Bonus A: Above-the-fold Night-to-Day DiD Analysis (cached)
 st.markdown(
     "<div class='qb-section-title'>Bonus A · Do Night Customers Also Order More During the Day?</div>",
     unsafe_allow_html=True,
 )
+
+with st.spinner("Running Night-to-Day Difference-in-Differences analysis..."):
+    n2d = cached_night_to_day(cities_key)
 
 did_diff = n2d["did_orders_diff"]
 did_p = n2d["did_orders_p"]
@@ -146,7 +141,7 @@ with b_right:
             name="Post-Launch Day Orders (W9–W16)",
             x=inten["night_bucket"],
             y=inten["post_day_orders"],
-            marker_color=PALETTE["accent_blue"],
+            marker_color=PALETTE["accent_cyan"],
             text=[f"{v:.2f}" for v in inten["post_day_orders"]],
             textposition="outside",
         )
@@ -155,97 +150,83 @@ with b_right:
     apply_plotly_theme(fig_int, title="Daytime Orders by Night Ordering Intensity", height=320)
     st.plotly_chart(fig_int, use_container_width=True)
 
-# --------------------------------------------------------------------------
-# Segments & Frequency Distributions
-# --------------------------------------------------------------------------
-st.markdown("<div class='qb-section-title'>Customer Segmentation &amp; Order Frequency Distribution</div>", unsafe_allow_html=True)
+# 4. Below-the-fold: Tabbed Segmentation & Cohort Retention (progressive)
+st.markdown("<div class='qb-section-title'>Segmentation &amp; Weekly Cohort Retention</div>", unsafe_allow_html=True)
 
-s_col1, s_col2 = st.columns(2)
+tab_seg, tab_coh = st.tabs(["Channel Segments & Frequency Distribution", "Night Owl Weekly Cohort Retention Matrix"])
 
-with s_col1:
-    seg_df = (
-        cust_df.groupby("channel_segment", as_index=False)
-        .agg(
-            customers=("customer_id", "count"),
-            avg_orders=("post_total_orders", "mean"),
-            avg_gmv=("post_total_gmv", "mean"),
-            avg_cm=("post_total_cm", "mean"),
+with tab_seg:
+    cust_df = cached_customer_summary(cities_key)
+    s_col1, s_col2 = st.columns(2)
+
+    with s_col1:
+        seg_df = (
+            cust_df.groupby("channel_segment", as_index=False)
+            .agg(customers=("customer_id", "count"))
+            .sort_values("customers", ascending=False)
         )
-        .sort_values("customers", ascending=False)
-    )
-    fig_seg = go.Figure(
-        go.Bar(
-            x=seg_df["channel_segment"],
-            y=seg_df["customers"],
-            marker_color=[PALETTE["day"], PALETTE["night"], PALETTE["accent_cyan"], PALETTE["text_muted"]][: len(seg_df)],
-            text=[f"{int(n):,}<br>({100 * n / len(cust_df):.1f}%)" for n in seg_df["customers"]],
-            textposition="outside",
+        fig_seg = go.Figure(
+            go.Bar(
+                x=seg_df["channel_segment"],
+                y=seg_df["customers"],
+                marker_color=[PALETTE["day"], PALETTE["night"], PALETTE["positive"], PALETTE["text_muted"]][: len(seg_df)],
+                text=[f"{int(n):,}<br>({100 * n / len(cust_df):.1f}%)" for n in seg_df["customers"]],
+                textposition="outside",
+            )
+        )
+        fig_seg.update_layout(yaxis_title="Customers")
+        apply_plotly_theme(fig_seg, title="Post-Launch Customer Channel Segments", height=350, show_legend=False)
+        st.plotly_chart(fig_seg, use_container_width=True)
+
+    with s_col2:
+        night_only_u = cust_df[cust_df["post_night_orders"] >= 1]
+        freq_counts = night_only_u["post_night_orders"].clip(upper=10).astype(int).value_counts().sort_index()
+        labels = [f"{k}+" if k == 10 else str(k) for k in freq_counts.index]
+        fig_fr = go.Figure(
+            go.Bar(
+                x=labels,
+                y=freq_counts.values,
+                marker_color=PALETTE["accent_violet"],
+                text=[f"{int(v):,}" for v in freq_counts.values],
+                textposition="outside",
+            )
+        )
+        fig_fr.update_layout(xaxis_title="Night Orders per Customer (Weeks 9–16)", yaxis_title="Customers")
+        apply_plotly_theme(fig_fr, title="Night Order Frequency Distribution (Among Night Buyers)", height=350, show_legend=False)
+        st.plotly_chart(fig_fr, use_container_width=True)
+
+with tab_coh:
+    with st.spinner("Calculating customer retention cohorts..."):
+        cohort_ret = cached_cohort_retention(cities_key)
+
+    z_vals = cohort_ret.to_numpy(dtype=float, copy=True)
+    for r_idx in range(z_vals.shape[0]):
+        for c_idx in range(z_vals.shape[1]):
+            if r_idx + c_idx >= z_vals.shape[0]:
+                z_vals[r_idx, c_idx] = np.nan
+
+    text_vals = [["" if np.isnan(val) else f"{val:.1f}%" for val in row] for row in z_vals]
+
+    fig_coh = go.Figure(
+        go.Heatmap(
+            z=z_vals,
+            x=cohort_ret.columns.tolist(),
+            y=cohort_ret.index.tolist(),
+            text=text_vals,
+            texttemplate="%{text}",
+            textfont=dict(size=11, color="#F5F5F5"),
+            colorscale=[
+                [0.0, "#0A0A0A"],
+                [0.25, "#2E1065"],
+                [0.60, "#8B5CF6"],
+                [1.0, "#06B6D4"],
+            ],
+            zmin=0,
+            zmax=100,
+            hovertemplate="Cohort %{y}<br>%{x}: %{z:.1f}% retained<extra></extra>",
+            colorbar=dict(title="Retention %", ticksuffix="%"),
         )
     )
-    fig_seg.update_layout(yaxis_title="Customers")
-    apply_plotly_theme(fig_seg, title="Post-Launch Customer Channel Segments", height=350, show_legend=False)
-    st.plotly_chart(fig_seg, use_container_width=True)
-
-with s_col2:
-    night_only_u = cust_df[cust_df["post_night_orders"] >= 1]
-    freq_counts = (
-        night_only_u["post_night_orders"]
-        .clip(upper=10)
-        .astype(int)
-        .value_counts()
-        .sort_index()
-    )
-    labels = [f"{k}+" if k == 10 else str(k) for k in freq_counts.index]
-    fig_fr = go.Figure(
-        go.Bar(
-            x=labels,
-            y=freq_counts.values,
-            marker_color=PALETTE["accent_violet"],
-            text=[f"{int(v):,}" for v in freq_counts.values],
-            textposition="outside",
-        )
-    )
-    fig_fr.update_layout(xaxis_title="Night Orders per Customer (Weeks 9–16)", yaxis_title="Customers")
-    apply_plotly_theme(fig_fr, title="Night Order Frequency Distribution (Among Night Buyers)", height=350, show_legend=False)
-    st.plotly_chart(fig_fr, use_container_width=True)
-
-# --------------------------------------------------------------------------
-# Weekly Night Cohort Retention Heatmap
-# --------------------------------------------------------------------------
-st.markdown("<div class='qb-section-title'>Night Owl Weekly Cohort Retention Matrix (Weeks 9–16)</div>", unsafe_allow_html=True)
-
-z_vals = cohort_ret.to_numpy(dtype=float, copy=True)
-# Mask upper-right triangle (weeks not yet elapsed) as NaN so heatmap stays honest
-for r_idx in range(z_vals.shape[0]):
-    for c_idx in range(z_vals.shape[1]):
-        if r_idx + c_idx >= z_vals.shape[0]:
-            z_vals[r_idx, c_idx] = np.nan
-
-text_vals = [
-    ["" if np.isnan(val) else f"{val:.1f}%" for val in row]
-    for row in z_vals
-]
-
-fig_coh = go.Figure(
-    go.Heatmap(
-        z=z_vals,
-        x=cohort_ret.columns.tolist(),
-        y=cohort_ret.index.tolist(),
-        text=text_vals,
-        texttemplate="%{text}",
-        textfont=dict(size=11, color="#F5F5F5"),
-        colorscale=[
-            [0.0, "#0A0A0A"],
-            [0.25, "#2E1065"],
-            [0.60, "#8B5CF6"],
-            [1.0, "#06B6D4"],
-        ],
-        zmin=0,
-        zmax=100,
-        hovertemplate="Cohort %{y}<br>%{x}: %{z:.1f}% retained<extra></extra>",
-        colorbar=dict(title="Retention %", ticksuffix="%"),
-    )
-)
-fig_coh.update_yaxes(autorange="reversed")
-apply_plotly_theme(fig_coh, title="Percentage of Night Cohort Returning in Subsequent Weeks", height=380, show_legend=False)
-st.plotly_chart(fig_coh, use_container_width=True)
+    fig_coh.update_yaxes(autorange="reversed")
+    apply_plotly_theme(fig_coh, title="Percentage of Night Cohort Returning in Subsequent Weeks", height=380, show_legend=False)
+    st.plotly_chart(fig_coh, use_container_width=True)

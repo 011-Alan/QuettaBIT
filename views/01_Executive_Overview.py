@@ -1,4 +1,4 @@
-"""Page 1: Executive Overview — CFO Command Center for Zippto Night Owl."""
+"""Page 1: Executive Overview — Progressive-Loading CFO Command Center."""
 
 from __future__ import annotations
 
@@ -6,31 +6,25 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import streamlit as st
 
-from src.config import CANONICAL_CITIES, PALETTE
-from src.customer_analysis import build_customer_summary, compute_customer_kpis
-from src.experiment_analysis import compute_weekly_novelty_effect
-from src.unit_economics import (
-    compute_pnl_summary,
-    pnl_by_city,
-    pnl_by_period,
-    pnl_by_week,
+from src.cached_queries import (
+    cached_customer_kpis,
+    cached_exec_kpis,
+    cached_hourly_demand,
+    cached_pnl_by_city,
+    cached_pnl_by_period,
+    cached_pnl_by_week,
+    cached_weekly_novelty,
 )
+from src.config import CANONICAL_CITIES, PALETTE
 from src.ui_components import (
     apply_plotly_theme,
     format_inr,
-    get_app_state,
     render_finding_card,
     render_kpi_row,
     render_page_header,
 )
 
-state = get_app_state()
-bundle = state["bundle"]
-delivered = bundle["orders_delivered"]
-grid = bundle["store_night_grid"]
-customers = bundle["customers"]
-exp = bundle["experiment_assignment"]
-
+# 1. Render page header & filters immediately (zero data blocking)
 render_page_header(
     eyebrow="QuettaBIT · Executive Command Center",
     title="Zippto Business Performance & Night Owl Readout",
@@ -40,7 +34,6 @@ render_page_header(
     ),
 )
 
-# Compact top filter strip
 f_col1, f_col2, f_col3 = st.columns([2.2, 1.8, 1.2])
 with f_col1:
     selected_cities = st.multiselect(
@@ -67,28 +60,14 @@ if not selected_cities:
     st.warning("Select at least one city to display metrics.")
     st.stop()
 
+cities_key = tuple(sorted(selected_cities))
 since_launch_only = window_mode.startswith("Since Launch")
 
-df_f = delivered[delivered["city"].isin(selected_cities)]
-grid_f = grid[grid["city"].isin(selected_cities)]
-if since_launch_only:
-    df_f = df_f[df_f["since_launch"]]
+# 2. Load & display Primary KPI Cards first (cached)
+with st.spinner("Loading business metrics..."):
+    pnl_view = cached_exec_kpis(cities_key, since_launch_only, period_scope)
+    cust_kpis = cached_customer_kpis(cities_key)
 
-if period_scope.startswith("Night"):
-    df_view = df_f[df_f["is_night"]]
-    store_cost_view = float(grid_f["night_store_cost"].sum())
-elif period_scope.startswith("Day"):
-    df_view = df_f[~df_f["is_night"]]
-    store_cost_view = 0.0
-else:
-    df_view = df_f
-    store_cost_view = float(grid_f["night_store_cost"].sum())
-
-pnl_view = compute_pnl_summary(df_view, store_cost_view)
-cust_df = build_customer_summary(delivered, customers, cities=selected_cities)
-cust_kpis = compute_customer_kpis(cust_df)
-
-# Repeat rate corresponding to selected segment
 if period_scope.startswith("Night"):
     repeat_label = "Night Repeat Rate"
     repeat_val = f"{cust_kpis['night_repeat_rate_pct']:.1f}%"
@@ -102,7 +81,6 @@ else:
     repeat_val = f"{cust_kpis['overall_repeat_rate_pct']:.1f}%"
     repeat_delta = f"Night repeat: {cust_kpis['night_repeat_rate_pct']:.1f}%"
 
-# Primary KPI Strip (2 clean rows of 4 + 3 cards for optimal readability)
 render_kpi_row(
     [
         {
@@ -157,16 +135,15 @@ render_kpi_row(
     ]
 )
 
-# --------------------------------------------------------------------------
-# Three Automatically Calculated Executive Findings (post-launch verified)
-# --------------------------------------------------------------------------
+# 3. Three Automatically Calculated Executive Findings (cached, above-the-fold)
 st.markdown("<div class='qb-section-title'>Key Automated Findings (Post-Launch Verified)</div>", unsafe_allow_html=True)
 
-period_tbl = pnl_by_period(delivered, grid, since_launch_only=True, cities=selected_cities).set_index("period_type")
-city_night_tbl = pnl_by_city(delivered, grid, period_filter="Night", since_launch_only=True)
-city_night_sel = city_night_tbl[city_night_tbl["city"].isin(selected_cities)]
-novelty_res = compute_weekly_novelty_effect(delivered, exp, customers, cities=selected_cities)
-wk_nov = novelty_res["weekly_table"]
+with st.spinner("Synthesising automated findings..."):
+    period_tbl = cached_pnl_by_period(cities_key, since_launch_only=True).set_index("period_type")
+    city_night_tbl = cached_pnl_by_city(period_filter="Night", since_launch_only=True)
+    city_night_sel = city_night_tbl[city_night_tbl["city"].isin(selected_cities)]
+    novelty_res = cached_weekly_novelty(cities_key)
+    wk_nov = novelty_res["weekly_table"]
 
 night_cm_ord = float(period_tbl.loc["Night", "cm_per_order"])
 night_var_cm = float(period_tbl.loc["Night", "cm_before_store_per_order"])
@@ -206,9 +183,7 @@ with c2:
             f"whereas {worst_city['city']} averages only {worst_city['orders_per_store_night']:.1f} orders/store-night, "
             f"inflating store cost to {format_inr(worst_city['night_store_cost_per_order'], 2)}/order."
         ),
-        evidence=(
-            f"Restructuring low-density hubs beats shutting down night ops across all cities."
-        ),
+        evidence="Restructuring low-density hubs beats shutting down night ops across all cities.",
         variant="warn",
     )
 with c3:
@@ -217,25 +192,19 @@ with c3:
         title=f"Free-delivery lift decayed from {w9_lift:+.1f}% (W09) to {w16_lift:+.1f}% (W16)",
         body=(
             "The free-delivery promotion produced an initial novelty surge that fully evaporated within 8 weeks "
-            "(trend slope "
-            f"{novelty_res['decay_slope_pp_per_week']:.2f} pp/week, p = {novelty_res['decay_p_value']:.4f}), "
+            f"(trend slope {novelty_res['decay_slope_pp_per_week']:.2f} pp/week, p = {novelty_res['decay_p_value']:.4f}), "
             "while costing ₹25 in waived fee revenue on every treatment night order with zero daytime halo."
         ),
-        evidence=(
-            "Immediate recommendation: terminate free delivery and reinstate the ₹25 night fee."
-        ),
+        evidence="Immediate recommendation: terminate free delivery and reinstate the ₹25 night fee.",
         variant="cyan",
     )
 
-# --------------------------------------------------------------------------
-# Core Executive Charts (Clean 2x2 Grid)
-# --------------------------------------------------------------------------
+# 4. Primary Diagnostic Charts (Row 1 above-the-fold, Row 2 progressive)
 st.markdown("<div class='qb-section-title'>Performance Diagnostics</div>", unsafe_allow_html=True)
 
 row1_l, row1_r = st.columns(2)
 
 with row1_l:
-    # Chart 1: Night vs Day Per-Order Unit Economics
     categories = ["Net Revenue", "Rider Cost", "Packaging", "Night Store Cost", "Contribution Margin"]
     day_vals = [
         float(period_tbl.loc["Day", "net_revenue_per_order"]),
@@ -279,8 +248,8 @@ with row1_l:
     st.plotly_chart(fig1, use_container_width=True)
 
 with row1_r:
-    # Chart 2: Weekly Net Revenue & Contribution Margin Trend (Weeks 1-16)
-    wk_all = pnl_by_week(delivered, grid, period_filter="All", since_launch_only=False, cities=selected_cities)
+    with st.spinner("Loading weekly revenue & margin trends..."):
+        wk_all = cached_pnl_by_week(cities_key, period_filter="All", since_launch_only=False)
     fig2 = make_subplots(specs=[[{"secondary_y": True}]])
     fig2.add_trace(
         go.Bar(
@@ -330,13 +299,19 @@ with row1_r:
 row2_l, row2_r = st.columns(2)
 
 with row2_l:
-    # Chart 3: City Performance — Net GMV (Since Launch) & Night CM/Order
-    city_all_post = pnl_by_city(delivered, grid, period_filter="All", since_launch_only=True)
-    city_all_post = city_all_post[city_all_post["city"].isin(selected_cities)].merge(
-        city_night_sel[["city", "cm_per_order"]].rename(columns={"cm_per_order": "night_cm_per_order"}),
-        on="city",
-        how="left",
-    ).sort_values("net_gmv_after_refund", ascending=False)
+    with st.spinner("Loading city performance breakdown..."):
+        city_all_post = cached_pnl_by_city(period_filter="All", since_launch_only=True)
+        city_all_post = (
+            city_all_post[city_all_post["city"].isin(selected_cities)]
+            .merge(
+                city_night_sel[["city", "cm_per_order"]].rename(
+                    columns={"cm_per_order": "night_cm_per_order"}
+                ),
+                on="city",
+                how="left",
+            )
+            .sort_values("net_gmv_after_refund", ascending=False)
+        )
 
     fig3 = make_subplots(specs=[[{"secondary_y": True}]])
     fig3.add_trace(
@@ -344,7 +319,7 @@ with row2_l:
             x=city_all_post["city"],
             y=city_all_post["net_gmv_after_refund"] / 1e6,
             name="Post-Launch Net GMV (₹M)",
-            marker_color=PALETTE["accent_indigo"],
+            marker_color=PALETTE["accent_violet"],
             text=[f"₹{v / 1e6:.1f}M" for v in city_all_post["net_gmv_after_refund"]],
             textposition="outside",
         ),
@@ -370,19 +345,9 @@ with row2_l:
     st.plotly_chart(fig3, use_container_width=True)
 
 with row2_r:
-    # Chart 4: Hourly Demand Profile (Post-Launch IST)
-    post_f = delivered[delivered["since_launch"] & delivered["city"].isin(selected_cities)]
-    hr = (
-        post_f.groupby("hour_ist", as_index=False)
-        .agg(orders=("order_id", "count"))
-        .set_index("hour_ist")
-        .reindex(range(24), fill_value=0)
-        .reset_index()
-    )
-    colors_hr = [
-        PALETTE["night"] if h in (0, 1, 2, 3) else PALETTE["day"]
-        for h in hr["hour_ist"]
-    ]
+    with st.spinner("Loading hourly demand curve..."):
+        hr = cached_hourly_demand(cities_key)
+    colors_hr = [PALETTE["night"] if h in (0, 1, 2, 3) else PALETTE["day"] for h in hr["hour_ist"]]
     fig4 = go.Figure(
         go.Bar(
             x=[f"{h:02d}:00" for h in hr["hour_ist"]],
@@ -404,7 +369,6 @@ with row2_r:
     apply_plotly_theme(fig4, title="Hourly Order Demand Profile (Since Launch, IST)", height=360, show_legend=False)
     st.plotly_chart(fig4, use_container_width=True)
 
-# Executive Recommendation Callout
 st.markdown(
     """
     <div class="qb-finding pos" style="margin-top: 0.75rem;">

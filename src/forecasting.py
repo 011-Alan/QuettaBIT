@@ -6,8 +6,6 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
-from sklearn.linear_model import Ridge
-from statsmodels.tsa.holtwinters import ExponentialSmoothing
 
 
 def _compute_error_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> Dict[str, float]:
@@ -31,6 +29,9 @@ def build_night_demand_forecast(
       3. Ridge Regression (day-of-week + log-decayed time feature to model post-launch novelty stabilization)
       4. Simple Exponential Smoothing (SES, level-only)
     """
+    from sklearn.linear_model import Ridge
+    from statsmodels.tsa.holtwinters import ExponentialSmoothing
+
     df = delivered[delivered["since_launch"] & delivered["is_night"]]
     if cities:
         df = df[df["city"].isin(cities)]

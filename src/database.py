@@ -34,6 +34,15 @@ class QuettaDB:
             if key in bundle and isinstance(bundle[key], pd.DataFrame):
                 self.con.register(key, bundle[key])
 
+        # If orders_raw was omitted (fast Parquet cache boot), expose it as a lazy DuckDB CSV view
+        # Keep `created_at` as VARCHAR so ISO-8601 trailing 'Z' (UTC) detection in Q11 stays exact!
+        if "orders_raw" not in bundle and "data_dir" in bundle:
+            raw_csv = str((bundle["data_dir"] / "orders.csv").resolve()).replace("\\", "/")
+            self.con.execute(
+                f"CREATE OR REPLACE VIEW orders_raw AS "
+                f"SELECT * FROM read_csv_auto('{raw_csv}', types={{'created_at': 'VARCHAR'}})"
+            )
+
         # Also materialize cost_sheet as a 1-row SQL table so SQL queries are 100% self-contained
         cs = bundle["cost_sheet"]
         cs_df = pd.DataFrame(

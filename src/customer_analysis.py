@@ -6,7 +6,6 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
-from scipy import stats
 
 
 def build_customer_summary(
@@ -131,6 +130,8 @@ def analyze_night_to_day_behavior(cust_df: pd.DataFrame) -> Dict[str, Any]:
       2. Difference-in-Differences (DiD) comparing change in daytime orders from Pre-launch (W1–W8)
          to Post-launch (W9–W16) between Night users and Non-night users to control for baseline activity.
     """
+    from scipy import stats
+
     night_u = cust_df[cust_df["is_night_user"]]
     non_night_u = cust_df[~cust_df["is_night_user"]]
 
