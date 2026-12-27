@@ -558,26 +558,54 @@ STRICT RELIABILITY RULES:
         response = None
         used_model = "gemini-2.5-flash"
         last_exc: Optional[Exception] = None
-        for model_name in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"):
+        candidate_models: List[str] = [
+            "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
+            "gemini-flash-latest",
+            "gemini-2.0-flash",
+        ]
+
+        def _try_models(models_to_try: List[str]):
+            nonlocal response, used_model, last_exc
+            for model_name in models_to_try:
+                try:
+                    response = client.models.generate_content(
+                        model=model_name,
+                        contents=user_prompt,
+                        config=types.GenerateContentConfig(
+                            system_instruction=system_prompt,
+                            temperature=0.1,
+                            response_mime_type="application/json",
+                        ),
+                    )
+                    used_model = model_name
+                    return True
+                except Exception as model_exc:
+                    last_exc = model_exc
+                    err_str = str(model_exc)
+                    if "404" in err_str or "NOT_FOUND" in err_str or "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
+                        continue
+                    raise
+            return False
+
+        if not _try_models(candidate_models):
+            # Dynamically discover an available Gemini model for this API key
+            discovered: List[str] = []
             try:
-                response = client.models.generate_content(
-                    model=model_name,
-                    contents=user_prompt,
-                    config=types.GenerateContentConfig(
-                        system_instruction=system_prompt,
-                        temperature=0.1,
-                        response_mime_type="application/json",
-                    ),
-                )
-                used_model = model_name
-                break
-            except Exception as model_exc:
-                last_exc = model_exc
-                err_str = str(model_exc)
-                # Only retry another model on model-not-found (404) or rate-limit/quota (429)
-                if "404" in err_str or "NOT_FOUND" in err_str or "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
-                    continue
-                raise
+                for m in client.models.list():
+                    m_name = getattr(m, "name", "") or ""
+                    actions = getattr(m, "supported_actions", None) or []
+                    if "gemini" in m_name.lower() and (not actions or "generateContent" in actions):
+                        short = m_name.split("/")[-1]
+                        if short not in candidate_models:
+                            discovered.append(short)
+                # Prefer flash models first for low latency
+                discovered.sort(key=lambda x: (0 if "flash" in x.lower() else 1, x))
+            except Exception:
+                discovered = []
+            if discovered:
+                _try_models(discovered[:5])
+
         if response is None:
             raise last_exc or RuntimeError("No Gemini model responded.")
         parsed = json.loads(response.text)
