@@ -10,6 +10,8 @@ Architecture guarantee:
 from __future__ import annotations
 
 import hashlib
+import importlib
+import inspect
 import json
 import os
 import re
@@ -17,6 +19,10 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
+
+import src.scenario_analysis as _sa
+if "store_cost_multiplier" not in inspect.signature(_sa.run_night_scenario).parameters:
+    _sa = importlib.reload(_sa)
 
 from src.customer_analysis import (
     analyze_night_to_day_behavior,

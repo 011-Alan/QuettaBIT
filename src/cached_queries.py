@@ -7,10 +7,16 @@ redundantly on reruns or page switches.
 
 from __future__ import annotations
 
+import importlib
+import inspect
 from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
 import streamlit as st
+
+import src.unit_economics as _ue
+if "hour_bands" not in inspect.signature(_ue.pnl_by_period).parameters:
+    _ue = importlib.reload(_ue)
 
 from src.customer_analysis import (
     analyze_night_to_day_behavior,
