@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 
+import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import streamlit as st
@@ -62,7 +63,7 @@ def _render_executive_dashboard() -> None:
     with f_col3:
         period_scope = st.selectbox(
             "Segment Focus",
-            options=["All Orders", "Night Only (00:00–04:00 IST)", "Day Only (06:00–24:00 IST)"],
+            options=["All Orders", "Night Only (00:00–04:00 IST)", "Day Only (04:00–24:00 IST)"],
             key="exec_period",
         )
 
@@ -192,19 +193,26 @@ def _render_executive_dashboard() -> None:
         ]
     )
 
-    # Stage 5: Three Automated Executive Findings (cached, fast)
+    # Stage 5: Three Automated Executive Findings (concise Finding / Reason / Impact / Action)
     st.markdown("<div class='qb-section-title'>Key Automated Findings (Post-Launch Verified)</div>", unsafe_allow_html=True)
-    period_tbl = cached_pnl_by_period(cities_key, since_launch_only=True).set_index("period_type")
+    period_tbl_all = cached_pnl_by_period(cities_key, since_launch_only=True).set_index("period_type")
+    period_tbl = cached_pnl_by_period(
+        cities_key,
+        since_launch_only=since_launch_only,
+        weeks=weeks_key,
+        hour_bands=hb_key,
+        experiment_groups=exp_key,
+    ).set_index("period_type")
     city_night_tbl = cached_pnl_by_city(period_filter="Night", since_launch_only=True)
     city_night_sel = city_night_tbl[city_night_tbl["city"].isin(selected_cities)]
     novelty_res = cached_weekly_novelty(cities_key)
     wk_nov = novelty_res["weekly_table"]
 
-    night_cm_ord = float(period_tbl.loc["Night", "cm_per_order"])
-    night_var_cm = float(period_tbl.loc["Night", "cm_before_store_per_order"])
-    night_store_ord = float(period_tbl.loc["Night", "night_store_cost_per_order"])
-    night_cm_tot = float(period_tbl.loc["Night", "contribution_margin"])
-    day_cm_ord = float(period_tbl.loc["Day", "cm_per_order"])
+    night_cm_ord = float(period_tbl_all.loc["Night", "cm_per_order"])
+    night_var_cm = float(period_tbl_all.loc["Night", "cm_before_store_per_order"])
+    night_store_ord = float(period_tbl_all.loc["Night", "night_store_cost_per_order"])
+    night_cm_tot = float(period_tbl_all.loc["Night", "contribution_margin"])
+    day_cm_ord = float(period_tbl_all.loc["Day", "cm_per_order"])
     worst_city = city_night_sel.iloc[0]
     best_city = city_night_sel.iloc[-1]
     w9_lift = float(wk_nov.iloc[0]["lift_pct"])
@@ -214,48 +222,47 @@ def _render_executive_dashboard() -> None:
     with c1:
         render_finding_card(
             tag="Finding 01 · Unit Economics",
-            title=f"Night loses {format_inr(night_cm_ord, 2)}/order—driven by fixed store cost, not variable ops",
+            title=f"Night loses {format_inr(night_cm_ord, 2)}/order",
             body=(
-                f"Every night order contributes +{format_inr(night_var_cm, 2)} before store overhead, "
-                f"meaning delivery operations cover rider (₹58) and packaging (₹7) costs. "
-                f"Losses stem from spreading fixed night store costs ({format_inr(night_store_ord, 2)}/order) "
-                f"across insufficient volume while waiving ₹25 delivery fees on 54% of night orders."
+                f"<strong>Reason:</strong> Fixed store cost ({format_inr(night_store_ord, 2)}/ord) exceeds positive variable CM (+{format_inr(night_var_cm, 2)}/ord).<br/>"
+                f"<strong>Impact:</strong> {format_inr(night_cm_tot, compact=True)} 8-week loss vs Day +{format_inr(day_cm_ord, 2)}/ord.<br/>"
+                "<strong>Action:</strong> Cut fixed store overhead and restore the ₹25 delivery fee."
             ),
-            evidence=(
-                f"Night CM {format_inr(night_cm_tot, compact=True)} ({format_inr(night_cm_ord, 2)}/ord) vs "
-                f"Day +{format_inr(day_cm_ord, 2)}/ord."
-            ),
+            evidence=f"Variable CM +{format_inr(night_var_cm, 2)}/ord · Store Cost −{format_inr(night_store_ord, 2)}/ord.",
             variant="neg",
         )
     with c2:
         render_finding_card(
             tag="Finding 02 · City Dispersion",
-            title=f"{worst_city['city']} ({format_inr(worst_city['cm_per_order'], 2)}/ord) drags down near-breakeven hubs",
+            title=f"{worst_city['city']} loses {format_inr(worst_city['cm_per_order'], 2)}/night order",
             body=(
-                f"Night economics split sharply by density. {best_city['city']} averages "
-                f"{best_city['orders_per_store_night']:.1f} orders/store-night ({format_inr(best_city['cm_per_order'], 2)}/order), "
-                f"whereas {worst_city['city']} averages only {worst_city['orders_per_store_night']:.1f} orders/store-night, "
-                f"inflating store cost to {format_inr(worst_city['night_store_cost_per_order'], 2)}/order."
+                f"<strong>Reason:</strong> Low density ({worst_city['orders_per_store_night']:.1f} ord/store-night vs {best_city['city']} {best_city['orders_per_store_night']:.1f}).<br/>"
+                f"<strong>Impact:</strong> Hyderabad &amp; Gurugram drive 83.8% of total night losses.<br/>"
+                "<strong>Action:</strong> Consolidate low-density hubs (4 → 2 stores) instead of full shutdown."
             ),
-            evidence="Restructuring low-density hubs beats shutting down night ops across all cities.",
+            evidence=f"{best_city['city']} ({format_inr(best_city['cm_per_order'], 2)}/ord) is already profitable in Control.",
             variant="warn",
         )
     with c3:
         render_finding_card(
             tag="Finding 03 · Experiment Decay",
-            title=f"Free-delivery lift decayed from {w9_lift:+.1f}% (W09) to {w16_lift:+.1f}% (W16)",
+            title=f"Free-delivery lift decayed to {w16_lift:+.2f}% by W16",
             body=(
-                "The free-delivery promotion produced an initial novelty surge that fully evaporated within 8 weeks "
-                f"(trend slope {novelty_res['decay_slope_pp_per_week']:.2f} pp/week, p = {novelty_res['decay_p_value']:.4f}), "
-                "while costing ₹25 in waived fee revenue on every treatment night order with zero daytime halo."
+                f"<strong>Reason:</strong> Initial W09 novelty ({w9_lift:+.1f}%) faded at {novelty_res['decay_slope_pp_per_week']:.2f} pp/wk (p = {novelty_res['decay_p_value']:.4f}).<br/>"
+                "<strong>Impact:</strong> Waiving ₹25/order destroyed ₹12.48/user in variable CM with null conversion lift.<br/>"
+                "<strong>Action:</strong> End Free Delivery immediately across all cities."
             ),
-            evidence="Immediate recommendation: terminate free delivery and reinstate the ₹25 night fee.",
+            evidence="Cumulative +14.85% lift masks zero sustained Week 16 effect.",
             variant="cyan",
         )
 
-    # Stage 6: Core Visualisations (rendered independently, cached aggregates)
+    # Stage 6: Core Visualisations (all 4 charts dynamically respect City, Week, Hour Band & Experiment filters)
     st.markdown("<div class='qb-section-title'>Performance Diagnostics</div>", unsafe_allow_html=True)
     t_ch = time.perf_counter()
+
+    if pnl_view["orders"] == 0:
+        st.info("No delivered orders match the active filter combination (e.g., 04:00–06:00 IST has zero orders). Broaden filters to inspect charts.")
+        return
 
     row1_l, row1_r = st.columns(2)
 
@@ -276,34 +283,44 @@ def _render_executive_dashboard() -> None:
             float(period_tbl.loc["Night", "cm_per_order"]),
         ]
         fig1 = go.Figure()
-        fig1.add_trace(
-            go.Bar(
-                name="Day Orders",
-                x=categories,
-                y=day_vals,
-                marker_color=PALETTE["day"],
-                text=[f"₹{v:+.1f}" for v in day_vals],
-                textposition="outside",
-                textfont=dict(size=10),
+        if int(period_tbl.loc["Day", "orders"]) > 0:
+            fig1.add_trace(
+                go.Bar(
+                    name="Day Orders",
+                    x=categories,
+                    y=day_vals,
+                    marker_color=PALETTE["day"],
+                    text=[f"₹{v:+.1f}" for v in day_vals],
+                    textposition="outside",
+                    textfont=dict(size=10),
+                )
             )
-        )
-        fig1.add_trace(
-            go.Bar(
-                name="Night Orders",
-                x=categories,
-                y=night_vals,
-                marker_color=PALETTE["night"],
-                text=[f"₹{v:+.1f}" for v in night_vals],
-                textposition="outside",
-                textfont=dict(size=10),
+        if int(period_tbl.loc["Night", "orders"]) > 0:
+            fig1.add_trace(
+                go.Bar(
+                    name="Night Orders",
+                    x=categories,
+                    y=night_vals,
+                    marker_color=PALETTE["night"],
+                    text=[f"₹{v:+.1f}" for v in night_vals],
+                    textposition="outside",
+                    textfont=dict(size=10),
+                )
             )
-        )
         fig1.update_layout(barmode="group", yaxis_title="₹ per Order")
-        apply_plotly_theme(fig1, title="Per-Order Unit Economics: Day vs Night (Since Launch)", height=370)
+        apply_plotly_theme(fig1, title="Per-Order Unit Economics: Day vs Night (Filtered)", height=370)
         st.plotly_chart(fig1, use_container_width=True)
 
     with row1_r:
-        wk_all = cached_pnl_by_week(cities_key, period_filter="All", since_launch_only=False)
+        wk_period_arg = "Night" if period_scope.startswith("Night") else ("Day" if period_scope.startswith("Day") else "All")
+        wk_all = cached_pnl_by_week(
+            cities_key,
+            period_filter=wk_period_arg,
+            since_launch_only=since_launch_only,
+            weeks=weeks_key,
+            hour_bands=hb_key,
+            experiment_groups=exp_key,
+        )
         fig2 = make_subplots(specs=[[{"secondary_y": True}]])
         fig2.add_trace(
             go.Bar(
@@ -327,37 +344,51 @@ def _render_executive_dashboard() -> None:
             ),
             secondary_y=False,
         )
-        fig2.add_shape(
-            type="line",
-            x0="W09",
-            x1="W09",
-            y0=0,
-            y1=1,
-            yref="paper",
-            line=dict(color=PALETTE["accent_violet"], width=1.8, dash="dot"),
-        )
-        fig2.add_annotation(
-            x="W09",
-            y=0.98,
-            yref="paper",
-            text="Night Launch (W09)",
-            showarrow=False,
-            xanchor="left",
-            xshift=6,
-            font=dict(color=PALETTE["accent_violet"], size=11),
-        )
+        if "W09" in wk_all["week_label"].values and len(wk_all) > 1 and not since_launch_only:
+            fig2.add_shape(
+                type="line",
+                x0="W09",
+                x1="W09",
+                y0=0,
+                y1=1,
+                yref="paper",
+                line=dict(color=PALETTE["accent_violet"], width=1.8, dash="dot"),
+            )
+            fig2.add_annotation(
+                x="W09",
+                y=0.98,
+                yref="paper",
+                text="Night Launch (W09)",
+                showarrow=False,
+                xanchor="left",
+                xshift=6,
+                font=dict(color=PALETTE["accent_violet"], size=11),
+            )
         fig2.update_yaxes(title_text="₹ Millions", secondary_y=False)
-        apply_plotly_theme(fig2, title="Weekly Net Revenue & Contribution Margin (16 Weeks)", height=370)
+        apply_plotly_theme(fig2, title=f"Weekly Net Revenue & Contribution Margin (W{exec_wk_range[0]:02d}–W{exec_wk_range[1]:02d})", height=370)
         st.plotly_chart(fig2, use_container_width=True)
 
     row2_l, row2_r = st.columns(2)
 
     with row2_l:
-        city_all_post = cached_pnl_by_city(period_filter="All", since_launch_only=True)
+        city_all_post = cached_pnl_by_city(
+            period_filter=wk_period_arg,
+            since_launch_only=since_launch_only,
+            weeks=weeks_key,
+            hour_bands=hb_key,
+            experiment_groups=exp_key,
+        )
+        city_night_filt = cached_pnl_by_city(
+            period_filter="Night",
+            since_launch_only=since_launch_only,
+            weeks=weeks_key,
+            hour_bands=hb_key,
+            experiment_groups=exp_key,
+        )
         city_all_post = (
             city_all_post[city_all_post["city"].isin(selected_cities)]
             .merge(
-                city_night_sel[["city", "cm_per_order"]].rename(
+                city_night_filt[["city", "cm_per_order"]].rename(
                     columns={"cm_per_order": "night_cm_per_order"}
                 ),
                 on="city",
@@ -370,34 +401,41 @@ def _render_executive_dashboard() -> None:
             go.Bar(
                 x=city_all_post["city"],
                 y=city_all_post["net_gmv_after_refund"] / 1e6,
-                name="Post-Launch Net GMV (₹M)",
+                name="Net GMV (₹M)",
                 marker_color=PALETTE["accent_violet"],
-                text=[f"₹{v / 1e6:.1f}M" for v in city_all_post["net_gmv_after_refund"]],
+                text=[f"₹{v / 1e6:.2f}M" for v in city_all_post["net_gmv_after_refund"]],
                 textposition="outside",
             ),
             secondary_y=False,
         )
-        fig3.add_trace(
-            go.Scatter(
-                x=city_all_post["city"],
-                y=city_all_post["night_cm_per_order"],
-                name="Night CM / Order (₹)",
-                mode="lines+markers+text",
-                line=dict(color=PALETTE["negative"], width=2.5),
-                marker=dict(size=9),
-                text=[f"₹{v:.1f}" for v in city_all_post["night_cm_per_order"]],
-                textposition="bottom center",
-                textfont=dict(color=PALETTE["text_primary"], size=11),
-            ),
-            secondary_y=True,
-        )
+        if city_all_post["night_cm_per_order"].notna().any():
+            fig3.add_trace(
+                go.Scatter(
+                    x=city_all_post["city"],
+                    y=city_all_post["night_cm_per_order"],
+                    name="Night CM / Order (₹)",
+                    mode="lines+markers+text",
+                    line=dict(color=PALETTE["negative"], width=2.5),
+                    marker=dict(size=9),
+                    text=[f"₹{v:.1f}" if pd.notna(v) else "" for v in city_all_post["night_cm_per_order"]],
+                    textposition="bottom center",
+                    textfont=dict(color=PALETTE["text_primary"], size=11),
+                ),
+                secondary_y=True,
+            )
         fig3.update_yaxes(title_text="Net GMV (₹M)", secondary_y=False)
         fig3.update_yaxes(title_text="Night CM / Order (₹)", secondary_y=True, showgrid=False)
-        apply_plotly_theme(fig3, title="City Scale (Net GMV) vs Night Profitability (Since Launch)", height=360)
+        apply_plotly_theme(fig3, title="City Scale (Net GMV) vs Night Profitability (Filtered)", height=360)
         st.plotly_chart(fig3, use_container_width=True)
 
     with row2_r:
-        hr = cached_hourly_demand(cities_key)
+        hr = cached_hourly_demand(
+            cities_key,
+            since_launch_only=since_launch_only,
+            weeks=weeks_key,
+            hour_bands=hb_key,
+            experiment_groups=exp_key,
+        )
         colors_hr = [PALETTE["night"] if h in (0, 1, 2, 3) else PALETTE["day"] for h in hr["hour_ist"]]
         fig4 = go.Figure(
             go.Bar(
@@ -416,8 +454,8 @@ def _render_executive_dashboard() -> None:
             annotation_position="top left",
             annotation_font=dict(color=PALETTE["accent_violet"], size=11),
         )
-        fig4.update_layout(yaxis_title="Delivered Orders (W09–W16)", xaxis_title="Hour of Day (IST)")
-        apply_plotly_theme(fig4, title="Hourly Order Demand Profile (Since Launch, IST)", height=360, show_legend=False)
+        fig4.update_layout(yaxis_title="Delivered Orders", xaxis_title="Hour of Day (IST · Day = 04:00–24:00)")
+        apply_plotly_theme(fig4, title="Hourly Order Demand Profile (Filtered, IST)", height=360, show_legend=False)
         st.plotly_chart(fig4, use_container_width=True)
 
     record_runtime_metric("Executive Charts (4)", (time.perf_counter() - t_ch) * 1000.0, "Plotly render")
@@ -429,13 +467,12 @@ _render_executive_dashboard()
 st.markdown(
     """
     <div class="qb-finding pos" style="margin-top: 0.75rem;">
-        <div class="qb-finding-tag">CFO Strategic Recommendation · Do Not Shut Down — Restructure</div>
-        <div class="qb-finding-title">End Free Delivery immediately, retain 4 night hubs in Bengaluru &amp; Mumbai, and consolidate Hyderabad &amp; Gurugram to 2 hub stores (or 00:00–02:00 IST)</div>
+        <div class="qb-finding-tag">CFO Decision · Restructure, Do Not Shut Down</div>
+        <div class="qb-finding-title">End Free Delivery + Consolidate Hyderabad &amp; Gurugram (4 → 2 Hubs)</div>
         <div class="qb-finding-body">
-            Ending the free-delivery promotion alone flips <strong>Bengaluru</strong> to positive contribution margin (+₹72.6k projected over 8 weeks at control volume)
-            and brings <strong>Mumbai</strong> to near-breakeven (-₹9.1k). Combining the ₹25 delivery fee restoration with 4→2 hub consolidation in
-            <strong>Gurugram</strong> and <strong>Hyderabad</strong> shifts aggregate Night Owl from <strong>-₹631.5k loss</strong> into positive standalone profitability.
-            Explore exact sensitivities in <em>Profitability Intelligence</em> and <em>Forecast &amp; Scenario Lab</em>.
+            <strong>Finding:</strong> Ending Free Delivery (−7% vol) turns Bengaluru positive (+₹71.5k, +₹7.63/ord) and Mumbai breakeven (−₹0.06/ord).<br/>
+            <strong>Impact:</strong> Adding 4→2 hub consolidation in Hyderabad &amp; Gurugram (80% retention) flips Night Owl from −₹631.5k to <strong>+₹90.5k (+₹3.44/ord)</strong>.<br/>
+            <strong>Action:</strong> Reinstate ₹25 fee in Week 17; pilot 2-hub routing in Hyderabad before rolling out to Gurugram.
         </div>
     </div>
     """,

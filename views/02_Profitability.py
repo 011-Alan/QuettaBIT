@@ -100,13 +100,11 @@ st.markdown(
     f"""
     <div class="qb-finding neg" style="margin-top: 0.9rem;">
         <div class="qb-finding-tag">Direct Answer · Are Night Orders Profitable?</div>
-        <div class="qb-finding-title">In aggregate, NO ({format_inr(night_row['cm_per_order'], 2)}/order) — yet variable unit economics are positive (+{format_inr(night_row['cm_before_store_per_order'], 2)}/order)</div>
+        <div class="qb-finding-title">No in aggregate ({format_inr(night_row['cm_per_order'], 2)}/order) — yes on variable margin (+{format_inr(night_row['cm_before_store_per_order'], 2)}/order)</div>
         <div class="qb-finding-body">
-            Night orders are dragged below breakeven by three compounding factors: (1) <strong>Fixed store overhead</strong>
-            ({format_inr(night_row['night_store_cost_per_order'], 2)}/order across 16 stores, peaking at ₹101.80/order in Hyderabad),
-            (2) <strong>Elevated night rider payout</strong> (₹58 vs ₹34.81 daytime average), and
-            (3) <strong>Waived ₹25 delivery fee</strong> on 53.7% of night orders during the Free-Delivery experiment (plus ₹100 smaller basket AOV).
-            Crucially, <strong>Control-group orders in Bengaluru (+₹10.67/ord) and Mumbai (+₹4.52/ord) are already contribution-positive</strong>.
+            <strong>Finding:</strong> Night loses {format_inr(night_row['contribution_margin'], compact=True)} over 8 weeks ({format_inr(night_row['cm_per_order'], 2)}/order).<br/>
+            <strong>Reason:</strong> Fixed store overhead ({format_inr(night_row['night_store_cost_per_order'], 2)}/ord), ₹58 night rider cost, and waived ₹25 fees on 53.7% of orders.<br/>
+            <strong>Action:</strong> Restore ₹25 fee (Bengaluru +₹10.67/ord &amp; Mumbai +₹4.52/ord in Control) and consolidate low-density hubs.
         </div>
     </div>
     """,

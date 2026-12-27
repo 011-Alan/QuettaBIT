@@ -210,17 +210,22 @@ def ask_universal_ai(
         )
 
     api_key = get_gemini_api_key(api_key_override)
-    engine_mode = "Verified Deterministic Engine (Fallback — set GEMINI_API_KEY for Gemini synthesis)"
+    engine_mode = "Verified Deterministic Engine (No Gemini API Key Set)"
+    gemini_connected = False
+    gemini_model = None
+    gemini_error = None
 
     if api_key and not out_of_scope:
         try:
             from google import genai
             from google.genai import types
+            from src.ai_engine import _call_gemini_with_fallback, _format_exc_short
 
             hist_snippet = (conversation_history or [])[-3:]
             sys_prompt = (
                 "You are QuettaBIT's Universal Decision Intelligence Analyst. "
                 "STRICT RULES: Use ONLY numbers present in VERIFIED_PAYLOADS. NEVER invent figures or claim causation without an experiment. "
+                "BE CONCISE: use short 1-line bullets, no paragraphs, no filler. "
                 'Return ONLY JSON with keys: "calculated_facts" (list of strings), "ai_interpretation" (list of strings), '
                 '"recommended_next_steps" (list of strings), "limitations" (list of strings).'
             )
@@ -230,8 +235,8 @@ def ask_universal_ai(
                 f"VERIFIED_PAYLOADS:\n{json.dumps(payloads, indent=2, default=str)}"
             )
             client = genai.Client(api_key=api_key)
-            resp = client.models.generate_content(
-                model="gemini-2.5-flash",
+            resp, used_model = _call_gemini_with_fallback(
+                client,
                 contents=user_prompt,
                 config=types.GenerateContentConfig(
                     system_instruction=sys_prompt,
@@ -241,9 +246,12 @@ def ask_universal_ai(
             )
             parsed = json.loads(resp.text)
             elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-            workspace.record_perf("Universal AI Analyst", elapsed_ms, "Gemini 2.5 Flash")
+            workspace.record_perf("Universal AI Analyst", elapsed_ms, used_model)
             return {
-                "mode": "Google Gemini 2.5 Flash + Verified Python Tools",
+                "mode": f"Google {used_model} + Verified Python Tools",
+                "gemini_connected": True,
+                "gemini_model": used_model,
+                "gemini_error": None,
                 "calculated_facts": parsed.get("calculated_facts", facts),
                 "ai_interpretation": parsed.get("ai_interpretation", interp),
                 "recommended_next_steps": parsed.get("recommended_next_steps", []),
@@ -252,16 +260,21 @@ def ask_universal_ai(
                 "duration_ms": elapsed_ms,
             }
         except Exception as exc:
-            engine_mode = f"Verified Deterministic Fallback (Gemini error: {type(exc).__name__})"
+            from src.ai_engine import _format_exc_short
+            gemini_error = _format_exc_short(exc, api_key)
+            engine_mode = f"Verified Deterministic Fallback (Gemini error: {gemini_error})"
 
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     workspace.record_perf("Universal AI Analyst", elapsed_ms, "Deterministic Fallback")
     return {
         "mode": engine_mode,
+        "gemini_connected": gemini_connected,
+        "gemini_model": gemini_model,
+        "gemini_error": gemini_error,
         "calculated_facts": facts,
         "ai_interpretation": interp,
         "recommended_next_steps": [
-            "Inspect underlying distributions in Data Studio or test sensitivity levers in Insights & Decisions."
+            "Inspect distributions in Data Studio or test levers in Insights & Decisions."
         ],
         "limitations": lims,
         "payloads": payloads,

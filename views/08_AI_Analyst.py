@@ -1,4 +1,4 @@
-"""Page 8: AI Business Analyst — On-Demand Lazy Execution over Verified Python/DuckDB Tools."""
+"""Page 8: AI Business Analyst — Gemini Function Calling + Verified Python/DuckDB Tools."""
 
 from __future__ import annotations
 
@@ -12,11 +12,11 @@ from src.ui_components import get_app_state, get_db_connection, record_runtime_m
 
 # 1. Immediate header & UI controls (zero analytical work on initial page load!)
 render_page_header(
-    eyebrow="AI Decision Intelligence · Gemini Interprets, Python & SQL Verify",
+    eyebrow="AI Decision Intelligence · Gemini Function Calling + Verified Python/SQL",
     title="QuettaBIT AI Business Analyst",
     subtitle=(
-        "Ask natural-language business questions about Zippto. Every numerical figure is computed strictly "
-        "by validated Python & DuckDB analytical functions—zero unrestricted SQL, zero fabricated figures."
+        "Ask natural-language questions about Zippto. Gemini selects strictly vetted analytical functions, "
+        "Python & DuckDB compute every figure, and answers are delivered in a concise executive format."
     ),
 )
 
@@ -31,13 +31,9 @@ with st.expander("AI Engine Configuration & Reliability Guardrails", expanded=Fa
     st.markdown(
         """
         **Architecture Guarantee:**
-        1. **No Unrestricted SQL:** Questions route strictly to vetted analytical functions (`get_city_profitability`,
-           `get_hourly_margin`, `get_customer_retention`, `get_experiment_results`, `get_weekly_trends`,
-           `get_refund_analysis`, `run_scenario_analysis`, `get_forecast_summary`, `get_data_quality_summary`).
-        2. **Zero Number Fabrication:** Gemini receives only verified JSON outputs from Python/DuckDB and synthesises
-           structured narratives separating *Verified Findings*, *Statistical Findings*, *Hypotheses*, *Recommendations*, and *Limitations*.
-        3. **Graceful Offline Fallback:** If no Gemini API key is configured, QuettaBIT automatically operates in
-           *Verified Deterministic Engine* mode using the exact same verified analytical tools.
+        1. **Gemini Function Calling (No Unrestricted SQL):** Gemini selects only from 11 whitelisted Python/DuckDB functions with validated arguments.
+        2. **Zero Number Fabrication:** Every metric originates strictly from verified tool outputs.
+        3. **Graceful Offline Fallback:** If Gemini is unconfigured or unavailable, QuettaBIT runs the exact same verified analytical tools deterministically.
         """
     )
     user_key = st.text_input(
@@ -47,26 +43,17 @@ with st.expander("AI Engine Configuration & Reliability Guardrails", expanded=Fa
         key="gemini_session_key",
     )
 
-status_label = (
-    "Gemini API Connected"
-    if (has_env_key or has_secret_key or bool(user_key.strip()))
-    else "Verified Deterministic Mode (Gemini API Key Optional)"
-)
-st.markdown(
-    f'<span class="qb-badge qb-badge-verified">{status_label}</span>',
-    unsafe_allow_html=True,
-)
-st.markdown("<div style='height: 0.7rem;'></div>", unsafe_allow_html=True)
+has_any_key = has_env_key or has_secret_key or bool(user_key.strip())
 
 EXAMPLE_QUESTIONS = [
     "Why are night operations losing money?",
-    "Which city should Zippto prioritise?",
-    "Does free delivery improve customer retention?",
-    "Are night customers more valuable?",
-    "What happens if rider costs increase by 20%?",
-    "Should Zippto continue midnight operations?",
+    "Which city loses the most money at night?",
+    "Is free delivery actually profitable?",
+    "What happens if night orders decrease by 20%?",
+    "How much loss would occur over one year?",
+    "What happens if store costs are reduced by 25%?",
     "Which hour band should management investigate first?",
-    "What is driving the negative contribution margin?",
+    "Are night customers more valuable during the day?",
 ]
 
 if "ai_history" not in st.session_state:
@@ -83,14 +70,14 @@ with st.form("ai_question_form", clear_on_submit=True):
     q_input = st.text_input(
         "Or Ask Any Custom Business Question",
         value="",
-        placeholder="e.g., What happens if we end free delivery and consolidate Gurugram and Hyderabad to 2 stores?",
+        placeholder="e.g., What happens if rider costs increase by 20%?",
     )
     submitted = st.form_submit_button("Analyze with Verified Data", type="primary")
 
-# 2. Lazy execution: only fetch DB/state & run analytical tools when user asks a question!
+# 2. Lazy execution: only fetch DB/state & run analytical tools when user asks a question
 active_q = triggered_question or (q_input.strip() if submitted and q_input.strip() else None)
 if active_q:
-    with st.spinner("Executing verified Python/DuckDB functions and synthesising briefing..."):
+    with st.spinner("Running verified analytical tools & synthesising briefing..."):
         state = get_app_state()
         db = get_db_connection()
         res = ask_ai_analyst(
@@ -100,12 +87,35 @@ if active_q:
             api_key_override=user_key if user_key.strip() else None,
         )
         record_runtime_metric("AI Analyst Response", res.get("duration_ms", 0.0), res.get("mode", "")[:24])
+        st.session_state["gemini_last_status"] = {
+            "connected": bool(res.get("gemini_connected")),
+            "model": res.get("gemini_model"),
+            "error": res.get("gemini_error"),
+        }
         st.session_state["ai_history"].insert(0, {"question": active_q, "response": res})
+
+# Honest connection status badge — NEVER claims Connected until an actual API call succeeds!
+last_st = st.session_state.get("gemini_last_status")
+if last_st and last_st.get("connected"):
+    badge_cls = "qb-badge-verified"
+    status_label = f"Gemini Verified ({last_st.get('model')})"
+elif last_st and last_st.get("error"):
+    badge_cls = "qb-badge-risk"
+    status_label = f"Gemini Unavailable ({last_st.get('error')}) · Deterministic Engine Active"
+elif has_any_key:
+    badge_cls = "qb-badge-stat"
+    status_label = "Gemini API Key Configured (Pending Verification — Ask a Question)"
+else:
+    badge_cls = "qb-badge-stat"
+    status_label = "Verified Deterministic Engine (No Gemini API Key Set)"
+
+st.markdown(f'<span class="qb-badge {badge_cls}">{status_label}</span>', unsafe_allow_html=True)
+st.markdown("<div style='height: 0.6rem;'></div>", unsafe_allow_html=True)
 
 if not st.session_state["ai_history"]:
     st.info(
-        "Select one of the executive questions above or type your own business question to run a verified briefing. "
-        "Try also testing data honesty with an out-of-scope question (e.g., *'What is our SKU-level margin or competitor Blinkit's warehouse rent?'*)."
+        "Select a question above or type your own. Try testing data honesty with an out-of-scope question "
+        "(e.g., *'What is our SKU-level margin or competitor Blinkit's warehouse rent?'*)."
     )
 else:
     for item in st.session_state["ai_history"]:
@@ -113,38 +123,54 @@ else:
         r = item["response"]
         st.markdown("---")
         st.markdown(f"### Q: {q_txt}")
-        st.caption(f"Engine: **{r['mode']}**")
+        st.caption(f"Engine: **{r['mode']}** · Latency: `{r.get('duration_ms', 0):.0f} ms`")
 
         if not r["can_answer"]:
             st.warning("Out-of-Scope / Data Unavailable")
 
-        if r["verified_findings"]:
-            st.markdown('<span class="qb-badge qb-badge-verified">VERIFIED FINDINGS</span>', unsafe_allow_html=True)
-            for bullet in r["verified_findings"]:
-                st.markdown(f"- {bullet}")
+        # Concise Finding / Reason / Impact / Action summary card
+        summary_lines = []
+        if r.get("finding"):
+            summary_lines.append(f"**Finding:** {r['finding']}")
+        if r.get("reason"):
+            summary_lines.append(f"**Reason:** {r['reason']}")
+        if r.get("impact"):
+            summary_lines.append(f"**Impact:** {r['impact']}")
+        if r.get("action"):
+            summary_lines.append(f"**Action:** {r['action']}")
+        if summary_lines:
+            st.markdown("  \n".join(summary_lines))
 
-        if r["statistical_findings"]:
-            st.markdown('<span class="qb-badge qb-badge-stat">STATISTICAL FINDINGS</span>', unsafe_allow_html=True)
-            for bullet in r["statistical_findings"]:
-                st.markdown(f"- {bullet}")
-
-        if r["hypotheses"]:
-            st.markdown('<span class="qb-badge qb-badge-hyp">HYPOTHESES</span>', unsafe_allow_html=True)
-            for bullet in r["hypotheses"]:
-                st.markdown(f"- {bullet}")
-
-        if r["recommendations"]:
-            st.markdown('<span class="qb-badge qb-badge-sim">RECOMMENDATIONS</span>', unsafe_allow_html=True)
-            for bullet in r["recommendations"]:
-                st.markdown(f"- {bullet}")
-
-        if r["assumptions_and_limitations"]:
-            st.markdown('<span class="qb-badge qb-badge-risk">ASSUMPTIONS &amp; LIMITATIONS</span>', unsafe_allow_html=True)
-            for bullet in r["assumptions_and_limitations"]:
-                st.markdown(f"- {bullet}")
+        # Supporting details collapsed cleanly on demand
+        has_details = any(
+            r.get(k) for k in ("verified_findings", "statistical_findings", "hypotheses", "recommendations", "assumptions_and_limitations")
+        )
+        if has_details:
+            with st.expander("Supporting Metrics, Statistical Tests & Assumptions", expanded=False):
+                if r.get("verified_findings"):
+                    st.markdown('<span class="qb-badge qb-badge-verified">VERIFIED METRICS</span>', unsafe_allow_html=True)
+                    for b in r["verified_findings"]:
+                        st.markdown(f"- {b}")
+                if r.get("statistical_findings"):
+                    st.markdown('<span class="qb-badge qb-badge-stat">STATISTICAL TESTS</span>', unsafe_allow_html=True)
+                    for b in r["statistical_findings"]:
+                        st.markdown(f"- {b}")
+                if r.get("hypotheses"):
+                    st.markdown('<span class="qb-badge qb-badge-hyp">HYPOTHESES</span>', unsafe_allow_html=True)
+                    for b in r["hypotheses"]:
+                        st.markdown(f"- {b}")
+                if r.get("recommendations"):
+                    st.markdown('<span class="qb-badge qb-badge-sim">RECOMMENDATIONS</span>', unsafe_allow_html=True)
+                    for b in r["recommendations"]:
+                        st.markdown(f"- {b}")
+                if r.get("assumptions_and_limitations"):
+                    st.markdown('<span class="qb-badge qb-badge-risk">ASSUMPTIONS &amp; LIMITATIONS</span>', unsafe_allow_html=True)
+                    for b in r["assumptions_and_limitations"]:
+                        st.markdown(f"- {b}")
 
         if r["supporting_payloads"]:
-            with st.expander("Inspect Verified Analytical Functions, Filters & Raw Evidence", expanded=False):
+            with st.expander("Inspect Analytical Functions, Filters & Raw Evidence", expanded=False):
+                st.caption(f"Tool Selection: **{r.get('tools_selected_by', 'Deterministic Router')}**")
                 for p in r["supporting_payloads"]:
                     st.markdown(
                         f"**Function:** `{p['function']}`  \n"

@@ -24,7 +24,7 @@ Raw `orders.csv` contains **340,249 rows** across 15 columns. Our reproducible p
 | # | Planted Issue | Affected Rows | Detection Method | Cleaning Action | Before → After | Reason |
 |---|---|---:|---|---|---|---|
 | 1 | **Mixed UTC & IST Timestamps** | **102,224** (30.04%) | Trailing ISO-8601 `'Z'` matched 100% with `source_system == 'legacy_pos'`. | Parsed UTC, converted to `Asia/Kolkata` (+05:30), stored unified `created_at_ist`. | 340,249 → 340,249 | Night window (00:00–04:00) and launch cutoff (28 Sep 2026 00:00) are defined in IST. |
-| 2 | **Inconsistent City Spellings** | **92,359** | Inspected 13 raw `city` values vs 4 canonical cities in `stores.csv`. | Normalized (`Bangalore`/`BLR`/`bengaluru`→Bengaluru, `Bombay`/`mumbai`→Mumbai, `Gurgaon`/`gurugram`→Gurugram, `Hyd`/`hyderabad`→Hyderabad). | 340,249 → 340,249 (0 mismatches with `stores.csv`) | Prevents fragmented city GMV/margin totals without merging distinct cities. |
+| 2 | **Inconsistent City Spellings** | **102,359** | Inspected 13 raw `city` values vs 4 canonical cities in `stores.csv`. | Normalized (`Bangalore`/`BLR`/`bengaluru`→Bengaluru, `Bombay`/`mumbai`→Mumbai, `Gurgaon`/`gurugram`→Gurugram, `Hyd`/`hyderabad`→Hyderabad). | 340,249 → 340,249 (0 mismatches with `stores.csv`) | Prevents fragmented city GMV/margin totals without merging distinct cities. |
 | 3 | **Duplicate Order Rows** | **3,702** total (**3,685** non-test + 17 QA test dupes) | Grouped by `order_id`; verified all 3,702 duplicates are 100% identical across all business fields after IST & city cleaning (1,133 exact string dupes + 2,569 cross-system `app`/`legacy_pos` dupes). | Deduplicated deterministically on `order_id` preferring canonical `app` records (3,477 DELIVERED, 123 REFUNDED, 102 CANCELLED). | 340,249 → 336,547 | Eliminates double-counting of orders, GMV, refunds, and rider costs. |
 | 4 | **QA Test Orders** | **900** unique (917 raw rows) | Checked `is_test == True` (100% overlap with `customer_id == 'C_TEST_QA'`, `T*` order IDs, ₹1.00 GMV). | Excluded all `is_test == True` rows from analytical tables. | 336,547 → 335,647 | Prevents synthetic ₹1 QA orders from distorting volume and AOV. |
 | 5 | **Refunds & Cancelled Orders** | **10,005** REFUNDED + **8,661** CANCELLED | Inspected `status` and negative `gmv` on `<order_id>-R` rows. | Separated REFUNDED & CANCELLED from DELIVERED; linked **100% (10,005/10,005)** of refunds back to original delivered `order_id`. | 335,647 → **316,981 DELIVERED** | Prevents negative refund rows from counting as orders and fixes the 6-hour refund timestamp lag. |
@@ -47,7 +47,7 @@ Every answer below is produced by live DuckDB SQL (`sql/business_queries.sql`) a
 |---|---|---|---|
 | **Q1** | Delivered orders after cleaning (all 16 weeks)? | **316,981 delivered orders** | All 16 weeks (2026-08-03 to 2026-11-22 IST); `status = 'DELIVERED'`; deduped; `is_test = FALSE`. |
 | **Q2** | Net GMV (GMV minus refunds) by city since launch, ranked? | **#1 Bengaluru: ₹32,123,771.74** · **#2 Mumbai: ₹29,164,027.49** · **#3 Gurugram: ₹17,017,372.66** · **#4 Hyderabad: ₹16,815,852.52** | Post-launch delivered orders (`>= 2026-09-28 00:00 IST`); linked refunds by `orig_order_id`. |
-| **Q3** | Percentage of orders since launch that are night orders? | **16.89%** (29,343 / 173,726 orders) | Post-launch delivered orders; Night = `00:00–03:59 IST`. |
+| **Q3** | Percentage of orders since launch that are night orders? | **16.89%** (29,343 / 173,726 orders) | Post-launch delivered orders; Night = `00:00–03:59 IST`, Day = `04:00–23:59 IST`. |
 | **Q4** | Average Order Value (GMV) for night and day orders since launch? | **Night: ₹475.08** \| **Day: ₹575.30** | Post-launch delivered orders; gross GMV before discounts/refunds. |
 | **Q5** | On-time delivery % for night and day orders since launch? | **Night: 80.31%** \| **Day: 66.58%** | `delivered_minutes <= promised_minutes` (15m night SLA vs 10m day SLA; mean delivery 12.51m vs 9.12m). |
 | **Q6** | Contribution margin per order for night and day orders since launch? | **Night: −₹21.52/order** \| **Day: +₹97.17/order** | Official `cost_sheet.json` formula + complete night store cost (`16 × 56 × ₹2,300 = ₹2,060,800`). |
@@ -68,11 +68,11 @@ Every answer below is produced by live DuckDB SQL (`sql/business_queries.sql`) a
 |---|---:|---:|---:|---:|
 | **Delivered Orders** | **29,343** | — | **144,383** | — |
 | 1. Gross GMV | 13,940,154 | 475.08 | 83,063,651 | 575.30 |
-| 2. Promo Discounts | 318,017 | 10.84 | 1,701,371 | 11.78 |
-| 3. Net GMV (GMV − Discount) | 13,622,137 | 464.24 | 81,362,280 | 563.52 |
-| 4. Gross Margin on Goods (22%) | 2,996,870 | 102.13 | 17,899,702 | 123.97 |
-| 5. Delivery Fee Revenue | 339,712 | 11.58 | 2,167,558 | 15.01 |
-| **6. Net Revenue** | **3,336,582** | **113.71** | **20,067,260** | **138.99** |
+| 2. Promo Discounts | 318,079 | 10.84 | 1,693,107 | 11.73 |
+| 3. Net GMV (GMV − Discount) | 13,622,075 | 464.24 | 81,370,544 | 563.57 |
+| 4. Gross Margin on Goods (22%) | 2,996,857 | 102.13 | 17,901,520 | 123.99 |
+| 5. Delivery Fee Revenue | 339,725 | 11.58 | 2,165,745 | 15.00 |
+| **6. Net Revenue** | **3,336,582** | **113.71** | **20,067,265** | **138.99** |
 | 7. Rider Cost | 1,701,894 | 58.00 | 5,026,270 | 34.81 |
 | 8. Packaging Cost (₹7/order) | 205,401 | 7.00 | 1,010,681 | 7.00 |
 | *Variable CM (Before Store Cost)* | *+1,429,287* | *+48.71* | *+14,030,314* | *+97.17* |
@@ -126,7 +126,7 @@ Weekly relative lift decayed linearly at **−4.26 percentage points per week** 
 
 ## 6. Bonus Analyses (Customer Behavior, Forecasting & Scenarios)
 
-- **Bonus A — Night-to-Day Behavior:** Night users (8,968) place virtually identical daytime orders as non-night users (33,032): **3.439 vs 3.437** post-launch (`p = 0.94`). Difference-in-Differences (Post − Pre daytime orders) is **−0.053 orders** (`p = 0.089`, NS). Because night usage is self-selected, this is descriptive/quasi-experimental; together with the randomized experiment's null daytime spillover (`p = 0.275`), it rules out any daytime halo justification.
+- **Bonus A — Night-to-Day Behavior:** Night users (8,968) place virtually identical daytime orders as non-night users (33,032): **3.439 vs 3.437** post-launch (`p = 0.960`). Difference-in-Differences (Post − Pre daytime orders) is **−0.053 orders** (`p = 0.089`, NS). Because night usage is self-selected, this is descriptive/quasi-experimental; together with the randomized experiment's null daytime spillover (`p = 0.275`), it rules out any daytime halo justification.
 - **Bonus B — 4-Week Night Demand Forecast (Weeks 17–20):** Evaluated 4 models on a 14-day holdout (Weeks 15–16). **Damped Holt Exponential Smoothing** achieved **0.33% Weekly MAPE** (2.75% Daily MAPE), outperforming Naive 4-Week Rolling Mean baseline (2.23% Weekly MAPE). Projected Weeks 17–20 total: **14,157 night orders** (95% PI: **13,570 – 14,745**; ~3,539/week).
 - **Bonus C — Scenario Simulator:**
   - *Pricing Only (₹25 fee, −7% vol normalization, 16 stores):* CM improves +₹266k to −₹365k (Bengaluru +₹71.5k, Mumbai breakeven).

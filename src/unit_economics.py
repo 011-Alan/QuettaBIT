@@ -17,6 +17,7 @@ def _filter_orders_and_grid(
     cities: Optional[List[str]] = None,
     weeks: Optional[List[int]] = None,
     experiment_groups: Optional[List[str]] = None,
+    hour_bands: Optional[List[str]] = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Filter delivered orders and store-night grid using a single combined boolean mask."""
     mask = np.ones(len(delivered), dtype=bool)
@@ -28,6 +29,8 @@ def _filter_orders_and_grid(
         mask &= delivered["week_num"].isin(weeks).to_numpy()
     if experiment_groups:
         mask &= delivered["experiment_group"].isin(experiment_groups).to_numpy()
+    if hour_bands:
+        mask &= delivered["hour_band"].isin(hour_bands).to_numpy()
     df = delivered.loc[mask]
 
     g_mask = np.ones(len(store_night_grid), dtype=bool)
@@ -143,12 +146,23 @@ def pnl_by_period(
     since_launch_only: bool = True,
     cities: Optional[List[str]] = None,
     weeks: Optional[List[int]] = None,
+    hour_bands: Optional[List[str]] = None,
+    experiment_groups: Optional[List[str]] = None,
 ) -> pd.DataFrame:
     """Day vs Night complete P&L comparison using a single vectorized groupby."""
     df, grid = _filter_orders_and_grid(
-        delivered, store_night_grid, since_launch_only, cities, weeks
+        delivered,
+        store_night_grid,
+        since_launch_only,
+        cities,
+        weeks,
+        experiment_groups=experiment_groups,
+        hour_bands=hour_bands,
     )
-    total_night_store_cost = float(grid["night_store_cost"].sum())
+    if hour_bands is not None or experiment_groups is not None:
+        total_night_store_cost = float(df.loc[df["is_night"], "allocated_night_store_cost"].sum())
+    else:
+        total_night_store_cost = float(grid["night_store_cost"].sum())
 
     agg = _group_order_agg(df, ["period_type"])
     # Ensure both Day and Night rows exist even if one is empty
@@ -179,10 +193,18 @@ def pnl_by_city(
     period_filter: str = "Night",
     since_launch_only: bool = True,
     weeks: Optional[List[int]] = None,
+    hour_bands: Optional[List[str]] = None,
+    experiment_groups: Optional[List[str]] = None,
 ) -> pd.DataFrame:
     """City-level profitability (single-pass vectorized groupby)."""
     df, grid = _filter_orders_and_grid(
-        delivered, store_night_grid, since_launch_only, None, weeks
+        delivered,
+        store_night_grid,
+        since_launch_only,
+        None,
+        weeks,
+        experiment_groups=experiment_groups,
+        hour_bands=hour_bands,
     )
     if period_filter in ("Night", "Day"):
         df = df[df["period_type"] == period_filter]
@@ -198,6 +220,16 @@ def pnl_by_city(
             store_nights=("store_id", "count"),
             zero_order_store_nights=("is_zero_order_night", "sum"),
         )
+        if hour_bands is not None or experiment_groups is not None:
+            alloc_city = (
+                df[df["is_night"]]
+                .groupby("city", as_index=False, observed=True)["allocated_night_store_cost"]
+                .sum()
+                .rename(columns={"allocated_night_store_cost": "alloc_cost"})
+            )
+            g_city = g_city.merge(alloc_city, on="city", how="left")
+            g_city["night_store_cost"] = g_city["alloc_cost"].fillna(0.0)
+            g_city = g_city.drop(columns=["alloc_cost"])
         agg = agg.merge(g_city, on="city", how="left")
         agg["night_store_cost"] = agg["night_store_cost"].fillna(0.0)
         agg["store_nights"] = agg["store_nights"].fillna(0).astype(int)
@@ -270,10 +302,19 @@ def pnl_by_week(
     period_filter: str = "All",
     since_launch_only: bool = False,
     cities: Optional[List[str]] = None,
+    weeks: Optional[List[int]] = None,
+    hour_bands: Optional[List[str]] = None,
+    experiment_groups: Optional[List[str]] = None,
 ) -> pd.DataFrame:
     """Weekly profitability trend using single-pass groupby."""
     df, grid = _filter_orders_and_grid(
-        delivered, store_night_grid, since_launch_only, cities, None
+        delivered,
+        store_night_grid,
+        since_launch_only,
+        cities,
+        weeks,
+        experiment_groups=experiment_groups,
+        hour_bands=hour_bands,
     )
     if period_filter in ("Night", "Day"):
         df = df[df["period_type"] == period_filter]
@@ -286,6 +327,15 @@ def pnl_by_week(
 
     if period_filter == "Day":
         agg["night_store_cost"] = 0.0
+    elif hour_bands is not None or experiment_groups is not None:
+        g_wk = (
+            df[df["is_night"]]
+            .groupby("week_num", as_index=False)["allocated_night_store_cost"]
+            .sum()
+            .rename(columns={"allocated_night_store_cost": "night_store_cost"})
+        )
+        agg = agg.merge(g_wk, on="week_num", how="left")
+        agg["night_store_cost"] = agg["night_store_cost"].fillna(0.0)
     else:
         g_wk = grid.groupby("week_num", as_index=False)["night_store_cost"].sum()
         agg = agg.merge(g_wk, on="week_num", how="left")

@@ -32,8 +32,16 @@ ws.active_dataset_name = sel_ds
 rec = ws.datasets[sel_ds]
 
 has_key = bool(get_gemini_api_key(st.session_state.get("universal_gemini_key")))
-badge_txt = "Gemini 2.5 Flash Connected" if has_key else "Verified Deterministic Fallback (Configure GEMINI_API_KEY in Settings)"
-st.markdown(f'<span class="qb-badge qb-badge-verified">{badge_txt}</span>', unsafe_allow_html=True)
+u_st = st.session_state.get("universal_gemini_last_status")
+if u_st and u_st.get("connected"):
+    badge_cls, badge_txt = "qb-badge-verified", f"Gemini Verified ({u_st.get('model')})"
+elif u_st and u_st.get("error"):
+    badge_cls, badge_txt = "qb-badge-risk", f"Gemini Unavailable ({u_st.get('error')}) · Deterministic Fallback"
+elif has_key:
+    badge_cls, badge_txt = "qb-badge-stat", "Gemini Key Configured (Pending Verification — Ask a Question)"
+else:
+    badge_cls, badge_txt = "qb-badge-stat", "Verified Deterministic Fallback (Configure GEMINI_API_KEY in Settings)"
+st.markdown(f'<span class="qb-badge {badge_cls}">{badge_txt}</span>', unsafe_allow_html=True)
 st.markdown("<div style='height: 0.65rem;'></div>", unsafe_allow_html=True)
 
 roles = rec.profile["roles"] if rec.profile else classify_columns(rec.active_df)
@@ -72,6 +80,11 @@ if active_q:
             api_key_override=st.session_state.get("universal_gemini_key"),
         )
         ws.ai_chat_history.insert(0, {"dataset": rec.name, "question": active_q, "response": res})
+        st.session_state["universal_gemini_last_status"] = {
+            "connected": bool(res.get("gemini_connected")),
+            "model": res.get("gemini_model"),
+            "error": res.get("gemini_error"),
+        }
 
 if not ws.ai_chat_history:
     st.info("Click one of the quick prompts above or enter a custom question to run a verified briefing.")

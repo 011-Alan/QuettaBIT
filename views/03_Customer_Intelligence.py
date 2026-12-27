@@ -89,22 +89,22 @@ post_p = n2d["post_day_orders_p"]
 st.markdown(
     f"""
     <div class="qb-finding cyan">
-        <div class="qb-finding-tag">Descriptive vs Causal Discipline · Difference-in-Differences Check</div>
-        <div class="qb-finding-title">No meaningful daytime uplift: Night users place virtually identical daytime orders as Non-Night users ({post_diff:+.4f} orders, p = {post_p:.4f})</div>
+        <div class="qb-finding-tag">Bonus A · Descriptive vs Causal Readout</div>
+        <div class="qb-finding-title">No daytime halo: Night users place identical daytime orders as Non-Night users ({post_diff:+.4f}, p = {post_p:.4f})</div>
         <div class="qb-finding-body">
-            Comparing Night users (n = {n2d['n_night_users']:,}) against Non-Night users (n = {n2d['n_non_night_users']:,})
-            across both Pre-Launch (W1–W8) and Post-Launch (W9–W16) shows a Difference-in-Differences daytime order change of
-            <strong>{did_diff:+.4f} orders</strong> (p = {did_p:.4f}, not statistically significant).
-            <br/><strong>Methodological caution:</strong> Night usage is self-selected (observational, not randomly assigned),
-            so this comparison is <em>descriptive/quasi-experimental</em> rather than strictly causal. Even so, combined with
-            the randomized Free-Delivery experiment's null daytime spillover (p = 0.275), the evidence consistently indicates
-            <strong>night orders are incremental (no cannibalization), but generate NO daytime halo effect</strong>.
-            Night Owl must therefore justify itself on standalone unit economics.
+            <strong>Finding:</strong> Difference-in-Differences daytime change (Post − Pre) is <strong>{did_diff:+.4f} orders</strong> (p = {did_p:.4f}, not significant).<br/>
+            <strong>Impact:</strong> Night orders are incremental (no cannibalization), but generate zero daytime halo.<br/>
+            <strong>Action:</strong> Require Night Owl to be standalone margin-positive rather than subsidizing it for daytime retention.
         </div>
     </div>
     """,
     unsafe_allow_html=True,
 )
+with st.expander("Methodology & Causal Scope (Observational vs Experiment)", expanded=False):
+    st.markdown(
+        f"- **Sample:** Night users (n = {n2d['n_night_users']:,}) vs Non-Night users (n = {n2d['n_non_night_users']:,}), Pre-Launch (W1–W8) vs Post-Launch (W9–W16).\n"
+        "- **Descriptive vs Causal:** Night usage is self-selected, so DiD is descriptive/quasi-experimental; corroborated by the randomized Free-Delivery experiment's null daytime spillover (p = 0.275)."
+    )
 
 b_left, b_right = st.columns([1.2, 1.0])
 

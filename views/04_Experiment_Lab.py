@@ -83,13 +83,12 @@ st.markdown(
     f"""
     <div class="qb-finding neg" style="margin-top: 0.9rem;">
         <div class="qb-finding-tag">Experiment Verdict · Do Not Roll Out Free Delivery</div>
-        <div class="qb-finding-title">Cumulative +{freq_row['rel_lift_pct']:.2f}% order lift masks a temporary novelty spike that decayed to {wk_nov.iloc[-1]['lift_pct']:+.2f}% by Week 16 while destroying ₹{abs(vcm_row['abs_diff']):.2f}/user in variable margin</div>
+        <div class="qb-finding-title">Night orders/user rose +{freq_row['rel_lift_pct']:.2f}% — but lift decayed to {wk_nov.iloc[-1]['lift_pct']:+.2f}% by W16 while destroying margin</div>
         <div class="qb-finding-body">
-            <strong>Initial novelty effect (W09–W10):</strong> +36.6% and +27.2% surges immediately post-launch.
-            <strong>Rapid decay (W11–W15):</strong> Lift fell to +7.5%–14.4% (slope {novelty['decay_slope_pp_per_week']:.2f} pp/week, p = {novelty['decay_p_value']:.4f}).
-            <strong>Sustained effect (W16):</strong> Indistinguishable from zero ({wk_nov.iloc[-1]['lift_pct']:+.2f}%, p = {wk_nov.iloc[-1]['p_value']:.3f}).
-            Because conversion (+0.35 pp, p = 0.377) and daytime spillover (+0.03 orders, p = 0.275) are statistically null,
-            waiving ₹25/order permanently is strictly value-destructive.
+            <strong>Finding:</strong> Cumulative +{freq_row['rel_lift_pct']:.2f}% lift (p = {freq_row['p_value']:.2e}), but conversion (+{conv_row['abs_diff']:.2f} pp, p = {conv_row['p_value']:.3f}) and daytime spillover (p = 0.275) are null.<br/>
+            <strong>Reason:</strong> Pure novelty decay — lift fell {novelty['decay_slope_pp_per_week']:.2f} pp/week (W09 +{wk_nov.iloc[0]['lift_pct']:.1f}% → W16 {wk_nov.iloc[-1]['lift_pct']:+.2f}%, p = {wk_nov.iloc[-1]['p_value']:.3f}).<br/>
+            <strong>Trade-off:</strong> Variable CM dropped <strong>₹{abs(vcm_row['abs_diff']):.2f}/assigned user</strong> (p = {vcm_row['p_value']:.2e}).<br/>
+            <strong>Action:</strong> End Free Delivery immediately and reinstate the ₹25 night delivery fee.
         </div>
     </div>
     """,

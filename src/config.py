@@ -47,12 +47,13 @@ CITY_NORMALIZATION_MAP = {
 }
 CANONICAL_CITIES = ["Bengaluru", "Mumbai", "Gurugram", "Hyderabad"]
 
-# Hour bands for profitability analysis
+# Hour bands for profitability analysis (exhaustive 00:00–24:00 IST; Night = 00:00–04:00, Day = 04:00–24:00)
 HOUR_BANDS = [
     ("00:00–01:00 (Night)", [0]),
     ("01:00–02:00 (Night)", [1]),
     ("02:00–03:00 (Night)", [2]),
     ("03:00–04:00 (Night)", [3]),
+    ("04:00–06:00 (Early Morning)", [4, 5]),
     ("06:00–10:00 (Morning)", [6, 7, 8, 9]),
     ("10:00–14:00 (Midday)", [10, 11, 12, 13]),
     ("14:00–18:00 (Afternoon)", [14, 15, 16, 17]),

@@ -1,7 +1,7 @@
 -- =============================================================================
 -- QuettaBIT Analytical SQL Queries (DuckDB Dialect)
 -- Business: Zippto Night Owl (16 Weeks: 2026-08-03 to 2026-11-22 IST)
--- Night Window: 00:00 - 03:59 IST | Launch Cutoff: 2026-09-28 00:00 IST
+-- Night Window: 00:00 - 03:59 IST | Day Window: 04:00 - 23:59 IST (all non-night) | Launch Cutoff: 2026-09-28 00:00 IST
 -- =============================================================================
 
 -- Q1. Delivered orders after cleaning across all 16 weeks

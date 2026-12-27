@@ -325,6 +325,7 @@ def propose_nl_transformation(
         try:
             from google import genai
             from google.genai import types
+            from src.ai_engine import _call_gemini_with_fallback
 
             schema_info = {c: str(df[c].dtype) for c in df.columns}
             prompt = (
@@ -336,8 +337,8 @@ def propose_nl_transformation(
                 "expected_outcome, potential_risks, params (dict). Never invent columns not in schema."
             )
             client = genai.Client(api_key=api_key)
-            resp = client.models.generate_content(
-                model="gemini-2.5-flash",
+            resp, _ = _call_gemini_with_fallback(
+                client,
                 contents=prompt,
                 config=types.GenerateContentConfig(temperature=0.0, response_mime_type="application/json"),
             )
@@ -556,10 +557,12 @@ def execute_ai_formula(
         try:
             from google import genai
             from google.genai import types
+            from src.ai_engine import _call_gemini_with_fallback, _format_exc_short
 
             client = genai.Client(api_key=api_key)
             batch_size = 25
             results = []
+            used_model = "gemini"
             for b_start in range(0, len(row_records), batch_size):
                 batch = row_records[b_start : b_start + batch_size]
                 prompt = (
@@ -568,8 +571,8 @@ def execute_ai_formula(
                     f'{{"results": [<one concise string per row, exact length {len(batch)}>]}}.\n'
                     f"Rows:\n{json.dumps(batch, default=str)}"
                 )
-                resp = client.models.generate_content(
-                    model="gemini-2.5-flash",
+                resp, used_model = _call_gemini_with_fallback(
+                    client,
                     contents=prompt,
                     config=types.GenerateContentConfig(temperature=0.1, response_mime_type="application/json"),
                 )
@@ -579,10 +582,11 @@ def execute_ai_formula(
                     batch_out = (batch_out + ["N/A"] * len(batch))[: len(batch)]
                 results.extend([str(x) for x in batch_out])
             _FORMULA_CACHE[cache_hash] = results
-            engine_used = "Google Gemini 2.5 Flash (Batched Execution)"
+            engine_used = f"Google {used_model} (Batched Execution)"
         except Exception as exc:
+            from src.ai_engine import _format_exc_short
             results = _deterministic_ai_formula_fallback(parsed["instruction"], row_records)
-            engine_used = f"Deterministic Fallback (Gemini unavailable: {type(exc).__name__})"
+            engine_used = f"Deterministic Fallback (Gemini unavailable: {_format_exc_short(exc, api_key)})"
     else:
         results = _deterministic_ai_formula_fallback(parsed["instruction"], row_records)
 

@@ -20,6 +20,7 @@ def run_night_scenario(
     refund_rate_multiplier: float = 1.0,
     operating_hours: List[int] = [0, 1, 2, 3],
     store_cost_scales_with_hours: bool = True,
+    store_cost_multiplier: float = 1.0,
     night_stores_per_city: Dict[str, int] | None = None,
     consolidation_demand_retention: float = 0.85,
 ) -> Dict[str, Any]:
@@ -113,7 +114,13 @@ def run_night_scenario(
             sim_net_rev = gross_margin * (sim_gmv - sim_discount) + sim_deliv_fee
             sim_rider = sim_orders * avg_rider
             sim_pkg = sim_orders * packaging_per_order
-            sim_store = n_target_stores * n_nights * base_store_cost_per_night * store_hour_factor
+            sim_store = (
+                n_target_stores
+                * n_nights
+                * base_store_cost_per_night
+                * store_hour_factor
+                * max(0.0, float(store_cost_multiplier))
+            )
             sim_refunds = sim_gmv * min(base_ref_rate * refund_rate_multiplier, 1.0)
 
         sim_cm = sim_net_rev - sim_rider - sim_pkg - sim_store

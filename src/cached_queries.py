@@ -111,6 +111,8 @@ def cached_pnl_by_period(
     cities: Tuple[str, ...],
     since_launch_only: bool = True,
     weeks: Optional[Tuple[int, ...]] = None,
+    hour_bands: Optional[Tuple[str, ...]] = None,
+    experiment_groups: Optional[Tuple[str, ...]] = None,
 ) -> pd.DataFrame:
     state = get_app_state()
     return pnl_by_period(
@@ -119,6 +121,8 @@ def cached_pnl_by_period(
         since_launch_only=since_launch_only,
         cities=list(cities),
         weeks=list(weeks) if weeks is not None else None,
+        hour_bands=list(hour_bands) if hour_bands is not None else None,
+        experiment_groups=list(experiment_groups) if experiment_groups is not None else None,
     )
 
 
@@ -127,6 +131,8 @@ def cached_pnl_by_city(
     period_filter: str = "Night",
     since_launch_only: bool = True,
     weeks: Optional[Tuple[int, ...]] = None,
+    hour_bands: Optional[Tuple[str, ...]] = None,
+    experiment_groups: Optional[Tuple[str, ...]] = None,
 ) -> pd.DataFrame:
     state = get_app_state()
     return pnl_by_city(
@@ -135,6 +141,8 @@ def cached_pnl_by_city(
         period_filter=period_filter,
         since_launch_only=since_launch_only,
         weeks=list(weeks) if weeks is not None else None,
+        hour_bands=list(hour_bands) if hour_bands is not None else None,
+        experiment_groups=list(experiment_groups) if experiment_groups is not None else None,
     )
 
 
@@ -161,6 +169,9 @@ def cached_pnl_by_week(
     cities: Tuple[str, ...],
     period_filter: str = "All",
     since_launch_only: bool = False,
+    weeks: Optional[Tuple[int, ...]] = None,
+    hour_bands: Optional[Tuple[str, ...]] = None,
+    experiment_groups: Optional[Tuple[str, ...]] = None,
 ) -> pd.DataFrame:
     state = get_app_state()
     return pnl_by_week(
@@ -169,6 +180,9 @@ def cached_pnl_by_week(
         period_filter=period_filter,
         since_launch_only=since_launch_only,
         cities=list(cities),
+        weeks=list(weeks) if weeks is not None else None,
+        hour_bands=list(hour_bands) if hour_bands is not None else None,
+        experiment_groups=list(experiment_groups) if experiment_groups is not None else None,
     )
 
 
@@ -201,10 +215,25 @@ def cached_pnl_by_experiment_group(
 
 
 @st.cache_data(show_spinner=False)
-def cached_hourly_demand(cities: Tuple[str, ...]) -> pd.DataFrame:
+def cached_hourly_demand(
+    cities: Tuple[str, ...],
+    since_launch_only: bool = True,
+    weeks: Optional[Tuple[int, ...]] = None,
+    hour_bands: Optional[Tuple[str, ...]] = None,
+    experiment_groups: Optional[Tuple[str, ...]] = None,
+) -> pd.DataFrame:
     state = get_app_state()
     delivered = state["bundle"]["orders_delivered"]
-    post_f = delivered[delivered["since_launch"] & delivered["city"].isin(cities)]
+    mask = delivered["city"].isin(cities)
+    if since_launch_only:
+        mask &= delivered["since_launch"]
+    if weeks is not None:
+        mask &= delivered["week_num"].isin(weeks)
+    if hour_bands is not None:
+        mask &= delivered["hour_band"].isin(hour_bands)
+    if experiment_groups is not None:
+        mask &= delivered["experiment_group"].isin(experiment_groups)
+    post_f = delivered[mask]
     return (
         post_f.groupby("hour_ist", as_index=False)
         .agg(orders=("order_id", "count"))
