@@ -60,32 +60,33 @@ HOUR_BANDS = [
     ("22:00–24:00 (Late Evening)", [22, 23]),
 ]
 
-# Enterprise SaaS Design Palette (Dark Navy Foundation + Restrained Violet/Blue/Cyan)
+# Pure-Black Enterprise Analytics Workstation Palette (#000000 Foundation)
 PALETTE = {
-    "bg_primary": "#0B1120",
-    "bg_card": "#111827",
-    "bg_elevated": "#162033",
-    "border": "#1E293B",
-    "border_subtle": "#263348",
-    "text_primary": "#F8FAFC",
-    "text_secondary": "#94A3B8",
-    "text_muted": "#64748B",
-    "accent_indigo": "#6366F1",
+    "bg_primary": "#000000",
+    "bg_card": "#0A0A0A",
+    "bg_secondary_card": "#101010",
+    "bg_elevated": "#141414",
+    "border": "#242424",
+    "border_subtle": "#303030",
+    "text_primary": "#F5F5F5",
+    "text_secondary": "#A3A3A3",
+    "text_muted": "#737373",
+    "accent_indigo": "#8B5CF6",
     "accent_violet": "#8B5CF6",
-    "accent_blue": "#3B82F6",
+    "accent_blue": "#06B6D4",
     "accent_cyan": "#06B6D4",
     "positive": "#10B981",
     "negative": "#F43F5E",
     "warning": "#F59E0B",
     "night": "#8B5CF6",
-    "day": "#3B82F6",
-    "free_delivery": "#06B6D4",
-    "control": "#94A3B8",
+    "day": "#06B6D4",
+    "free_delivery": "#8B5CF6",
+    "control": "#737373",
 }
 
 CITY_COLORS = {
-    "Bengaluru": "#6366F1",
-    "Mumbai": "#3B82F6",
-    "Gurugram": "#06B6D4",
-    "Hyderabad": "#8B5CF6",
+    "Bengaluru": "#8B5CF6",
+    "Mumbai": "#06B6D4",
+    "Gurugram": "#A3A3A3",
+    "Hyderabad": "#F43F5E",
 }

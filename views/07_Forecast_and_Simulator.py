@@ -108,7 +108,7 @@ with tab_fc:
                 x=fut["week_label"].tolist() + fut["week_label"].tolist()[::-1],
                 y=fut["ci_95_high"].tolist() + fut["ci_95_low"].tolist()[::-1],
                 fill="toself",
-                fillcolor="rgba(99, 102, 241, 0.14)",
+                fillcolor="rgba(139, 92, 246, 0.14)",
                 line=dict(color="rgba(255,255,255,0)"),
                 name="95% Prediction Interval",
                 hoverinfo="skip",
@@ -216,7 +216,7 @@ with tab_sim:
     st.markdown(
         """
         <span class="qb-badge qb-badge-sim">HYPOTHETICAL SCENARIO ENGINE</span>
-        <span style="font-size: 0.84rem; color: #94A3B8; margin-left: 0.5rem;">
+        <span style="font-size: 0.84rem; color: #A3A3A3; margin-left: 0.5rem;">
             Simulated outputs below are hypothetical what-if projections layered on the verified 8-week post-launch Night baseline—not observed historical results.
         </span>
         """,

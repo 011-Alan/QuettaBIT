@@ -1,4 +1,4 @@
-"""Shared enterprise UI kit, theme CSS, Plotly styling, and cached data state for QuettaBIT."""
+"""Shared pure-black enterprise UI kit, global CSS, Plotly styling, and cached state for QuettaBIT."""
 
 from __future__ import annotations
 
@@ -43,28 +43,83 @@ def format_inr(value: float, decimals: int = 0, compact: bool = False) -> str:
 
 
 def inject_enterprise_theme() -> None:
-    """Inject refined dark-navy enterprise SaaS CSS for QuettaBIT."""
+    """Inject pure-black (#000000) enterprise workstation CSS across every Streamlit surface."""
     st.markdown(
         f"""
         <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
-        html, body, [class*="css"] {{
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        /* =================================================================
+           1. GLOBAL PURE-BLACK CANVAS (#000000 EVERYWHERE)
+           ================================================================= */
+        html, body, .stApp,
+        [data-testid="stAppViewContainer"],
+        [data-testid="stMain"],
+        [data-testid="stHeader"],
+        [data-testid="stToolbar"],
+        [data-testid="stDecoration"],
+        [data-testid="stBottom"],
+        section.main {{
+            background-color: #000000 !important;
+            color: {PALETTE["text_primary"]} !important;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
             font-variant-numeric: tabular-nums;
+        }}
+
+        /* Subtle header hairline */
+        [data-testid="stHeader"] {{
+            border-bottom: 1px solid #141414;
         }}
 
         /* Main container spacing */
         .block-container {{
+            background-color: #000000 !important;
             padding-top: 1.5rem;
             padding-bottom: 3rem;
-            max-width: 1420px;
+            max-width: 1460px;
         }}
 
-        /* Sidebar refinement */
+        /* =================================================================
+           2. SIDEBAR — PURE BLACK (#000000) + VIOLET ACTIVE INDICATOR
+           ================================================================= */
+        [data-testid="stSidebar"],
+        [data-testid="stSidebar"] > div,
+        [data-testid="stSidebarContent"],
+        [data-testid="stSidebarHeader"],
+        [data-testid="stSidebarUserContent"] {{
+            background-color: #000000 !important;
+            color: {PALETTE["text_primary"]} !important;
+        }}
         [data-testid="stSidebar"] {{
-            background-color: #080D1A;
-            border-right: 1px solid {PALETTE["border"]};
+            border-right: 1px solid {PALETTE["border"]} !important;
+        }}
+        [data-testid="stSidebarNavSeparator"],
+        [data-testid="stSidebar"] hr {{
+            border-color: {PALETTE["border"]} !important;
+        }}
+        [data-testid="stSidebarNavItems"] li a,
+        [data-testid="stSidebarNavLink"] {{
+            background-color: transparent !important;
+            color: {PALETTE["text_secondary"]} !important;
+            border-radius: 6px !important;
+            border-left: 2px solid transparent !important;
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease !important;
+        }}
+        [data-testid="stSidebarNavItems"] li a:hover,
+        [data-testid="stSidebarNavLink"]:hover {{
+            background-color: #101010 !important;
+            color: {PALETTE["text_primary"]} !important;
+        }}
+        [data-testid="stSidebarNavItems"] li a[aria-current="page"],
+        [data-testid="stSidebarNavLink"][aria-current="page"] {{
+            background-color: #141414 !important;
+            color: {PALETTE["text_primary"]} !important;
+            border-left: 3px solid {PALETTE["accent_violet"]} !important;
+            font-weight: 600 !important;
+        }}
+        [data-testid="stSidebarNavItems"] li a[aria-current="page"] svg,
+        [data-testid="stSidebarNavLink"][aria-current="page"] svg {{
+            color: {PALETTE["accent_violet"]} !important;
         }}
 
         /* Brand block in sidebar */
@@ -86,7 +141,8 @@ def inject_enterprise_theme() -> None:
             width: 10px;
             height: 10px;
             border-radius: 3px;
-            background: linear-gradient(135deg, {PALETTE["accent_indigo"]}, {PALETTE["accent_cyan"]});
+            background: {PALETTE["accent_violet"]};
+            box-shadow: 0 0 8px rgba(139, 92, 246, 0.45);
             display: inline-block;
         }}
         .qb-brand-sub {{
@@ -96,9 +152,9 @@ def inject_enterprise_theme() -> None:
         }}
         .qb-context-pill {{
             margin-top: 0.65rem;
-            padding: 0.35rem 0.6rem;
-            background: #111827;
-            border: 1px solid {PALETTE["border_subtle"]};
+            padding: 0.45rem 0.65rem;
+            background: {PALETTE["bg_card"]};
+            border: 1px solid {PALETTE["border"]};
             border-radius: 6px;
             font-size: 0.72rem;
             color: {PALETTE["text_secondary"]};
@@ -107,7 +163,9 @@ def inject_enterprise_theme() -> None:
             color: {PALETTE["accent_cyan"]};
         }}
 
-        /* Page header */
+        /* =================================================================
+           3. PAGE HEADER & SECTION TITLES
+           ================================================================= */
         .qb-header {{
             padding-bottom: 1rem;
             margin-bottom: 1.25rem;
@@ -118,7 +176,7 @@ def inject_enterprise_theme() -> None:
             font-weight: 600;
             text-transform: uppercase;
             letter-spacing: 0.08em;
-            color: {PALETTE["accent_cyan"]};
+            color: {PALETTE["accent_violet"]};
             margin-bottom: 0.25rem;
         }}
         .qb-title {{
@@ -133,50 +191,62 @@ def inject_enterprise_theme() -> None:
             font-size: 0.92rem;
             color: {PALETTE["text_secondary"]};
             margin-top: 0.35rem;
-            max-width: 920px;
+            max-width: 940px;
+        }}
+        .qb-section-title {{
+            font-size: 1.05rem;
+            font-weight: 600;
+            color: {PALETTE["text_primary"]};
+            margin: 1.45rem 0 0.65rem 0;
+            letter-spacing: -0.01em;
         }}
 
-        /* KPI Cards */
+        /* =================================================================
+           4. KPI CARDS (#0A0A0A NEAR-BLACK ON #000000 CANVAS)
+           ================================================================= */
         .qb-kpi-card {{
             background: {PALETTE["bg_card"]};
             border: 1px solid {PALETTE["border"]};
             border-radius: 10px;
             padding: 1rem 1.15rem;
-            transition: border-color 0.15s ease;
+            transition: border-color 0.15s ease, background-color 0.15s ease;
             height: 100%;
         }}
         .qb-kpi-card:hover {{
             border-color: {PALETTE["border_subtle"]};
+            background: {PALETTE["bg_secondary_card"]};
         }}
         .qb-kpi-label {{
-            font-size: 0.74rem;
+            font-size: 0.72rem;
             font-weight: 600;
             text-transform: uppercase;
-            letter-spacing: 0.05em;
-            color: {PALETTE["text_secondary"]};
-            margin-bottom: 0.4rem;
+            letter-spacing: 0.06em;
+            color: {PALETTE["text_muted"]};
+            margin-bottom: 0.45rem;
         }}
         .qb-kpi-value {{
-            font-size: 1.55rem;
+            font-size: 1.6rem;
             font-weight: 700;
-            letter-spacing: -0.02em;
+            letter-spacing: -0.025em;
             color: {PALETTE["text_primary"]};
             line-height: 1.15;
         }}
         .qb-kpi-delta {{
             font-size: 0.78rem;
-            margin-top: 0.4rem;
+            margin-top: 0.45rem;
             font-weight: 500;
         }}
         .qb-delta-pos {{ color: {PALETTE["positive"]}; }}
         .qb-delta-neg {{ color: {PALETTE["negative"]}; }}
         .qb-delta-neu {{ color: {PALETTE["text_secondary"]}; }}
 
-        /* Finding / Insight cards */
+        /* =================================================================
+           5. FINDING / INSIGHT CARDS & STATUS BADGES
+           ================================================================= */
         .qb-finding {{
             background: {PALETTE["bg_card"]};
             border: 1px solid {PALETTE["border"]};
-            border-left: 3px solid {PALETTE["accent_indigo"]};
+            border-left: 3px solid {PALETTE["accent_violet"]};
             border-radius: 8px;
             padding: 1rem 1.15rem;
             height: 100%;
@@ -198,53 +268,262 @@ def inject_enterprise_theme() -> None:
             font-weight: 600;
             color: {PALETTE["text_primary"]};
             margin-bottom: 0.45rem;
-            line-height: 1.3;
+            line-height: 1.35;
         }}
         .qb-finding-body {{
             font-size: 0.84rem;
             color: {PALETTE["text_secondary"]};
-            line-height: 1.5;
+            line-height: 1.55;
         }}
         .qb-finding-evidence {{
             margin-top: 0.65rem;
             padding-top: 0.55rem;
             border-top: 1px solid {PALETTE["border"]};
             font-size: 0.78rem;
-            color: #CBD5E1;
-        }}
-
-        /* Section headers */
-        .qb-section-title {{
-            font-size: 1.05rem;
-            font-weight: 600;
             color: {PALETTE["text_primary"]};
-            margin: 1.4rem 0 0.6rem 0;
-            letter-spacing: -0.01em;
         }}
 
-        /* Status Badges */
         .qb-badge {{
             display: inline-block;
             padding: 0.18rem 0.55rem;
             border-radius: 4px;
             font-size: 0.7rem;
             font-weight: 600;
-            letter-spacing: 0.04em;
+            letter-spacing: 0.05em;
             text-transform: uppercase;
         }}
-        .qb-badge-verified {{ background: rgba(16, 185, 129, 0.14); color: #34D399; border: 1px solid rgba(16, 185, 129, 0.3); }}
-        .qb-badge-stat {{ background: rgba(99, 102, 241, 0.16); color: #A5B4FC; border: 1px solid rgba(99, 102, 241, 0.35); }}
-        .qb-badge-hyp {{ background: rgba(245, 158, 11, 0.14); color: #FBBF24; border: 1px solid rgba(245, 158, 11, 0.3); }}
-        .qb-badge-sim {{ background: rgba(6, 182, 212, 0.14); color: #22D3EE; border: 1px solid rgba(6, 182, 212, 0.3); }}
-        .qb-badge-risk {{ background: rgba(244, 63, 94, 0.14); color: #FB7185; border: 1px solid rgba(244, 63, 94, 0.3); }}
+        .qb-badge-verified {{ background: rgba(16, 185, 129, 0.12); color: #10B981; border: 1px solid rgba(16, 185, 129, 0.32); }}
+        .qb-badge-stat {{ background: rgba(139, 92, 246, 0.14); color: #A78BFA; border: 1px solid rgba(139, 92, 246, 0.35); }}
+        .qb-badge-hyp {{ background: rgba(245, 158, 11, 0.12); color: #F59E0B; border: 1px solid rgba(245, 158, 11, 0.32); }}
+        .qb-badge-sim {{ background: rgba(6, 182, 212, 0.12); color: #06B6D4; border: 1px solid rgba(6, 182, 212, 0.32); }}
+        .qb-badge-risk {{ background: rgba(244, 63, 94, 0.12); color: #F43F5E; border: 1px solid rgba(244, 63, 94, 0.32); }}
 
-        /* Subtle dataframe polish */
-        [data-testid="stDataFrame"] {{
-            border: 1px solid {PALETTE["border"]};
-            border-radius: 8px;
+        /* =================================================================
+           6. TABLES & DATAFRAMES (#000000 / #0A0A0A / #242424)
+           ================================================================= */
+        [data-testid="stDataFrame"],
+        [data-testid="stTable"] {{
+            background-color: #000000 !important;
+            border: 1px solid {PALETTE["border"]} !important;
+            border-radius: 8px !important;
+            overflow: hidden;
+        }}
+        [data-testid="stTable"] table {{
+            background-color: #000000 !important;
+            color: {PALETTE["text_primary"]} !important;
+        }}
+        [data-testid="stTable"] thead tr th {{
+            background-color: #0A0A0A !important;
+            color: {PALETTE["text_secondary"]} !important;
+            border-bottom: 1px solid {PALETTE["border"]} !important;
+        }}
+        [data-testid="stTable"] tbody tr:nth-child(odd) {{
+            background-color: #000000 !important;
+        }}
+        [data-testid="stTable"] tbody tr:nth-child(even) {{
+            background-color: #0A0A0A !important;
         }}
 
-        /* Hide default Streamlit hamburger footer clutter */
+        /* =================================================================
+           7. FORMS, WIDGETS, DROPDOWNS, TABS, EXPANDERS, DIALOGS, CHAT
+           ================================================================= */
+        /* Labels & captions */
+        label, [data-testid="stWidgetLabel"] p {{
+            color: {PALETTE["text_secondary"]} !important;
+            font-size: 0.82rem !important;
+            font-weight: 500 !important;
+        }}
+        [data-testid="stCaptionContainer"] {{
+            color: {PALETTE["text_muted"]} !important;
+        }}
+
+        /* Selectbox & Multiselect input containers */
+        [data-baseweb="select"] > div {{
+            background-color: {PALETTE["bg_secondary_card"]} !important;
+            border: 1px solid {PALETTE["border"]} !important;
+            color: {PALETTE["text_primary"]} !important;
+            border-radius: 6px !important;
+        }}
+        [data-baseweb="select"] > div:hover {{
+            border-color: {PALETTE["border_subtle"]} !important;
+        }}
+        [data-baseweb="select"] > div:focus-within {{
+            border-color: {PALETTE["accent_violet"]} !important;
+            box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.35) !important;
+        }}
+
+        /* Multiselect chips (violet accent on elevated dark surface) */
+        [data-baseweb="tag"] {{
+            background-color: rgba(139, 92, 246, 0.18) !important;
+            border: 1px solid rgba(139, 92, 246, 0.45) !important;
+            color: {PALETTE["text_primary"]} !important;
+            border-radius: 5px !important;
+        }}
+        [data-baseweb="tag"] span {{
+            color: {PALETTE["text_primary"]} !important;
+        }}
+
+        /* Dropdown Popovers, Menus, Tooltips & Modals */
+        [data-baseweb="popover"],
+        [data-baseweb="popover"] > div,
+        [data-baseweb="menu"],
+        [role="listbox"],
+        [data-baseweb="tooltip"],
+        [role="dialog"],
+        [data-testid="stModal"] > div {{
+            background-color: {PALETTE["bg_elevated"]} !important;
+            border: 1px solid {PALETTE["border"]} !important;
+            color: {PALETTE["text_primary"]} !important;
+        }}
+        [role="option"] {{
+            background-color: {PALETTE["bg_elevated"]} !important;
+            color: {PALETTE["text_primary"]} !important;
+        }}
+        [role="option"]:hover,
+        [role="option"][aria-selected="true"] {{
+            background-color: #1F1F1F !important;
+            color: {PALETTE["text_primary"]} !important;
+        }}
+
+        /* Text inputs, number inputs, date inputs, chat inputs */
+        [data-baseweb="input"],
+        [data-baseweb="base-input"],
+        [data-baseweb="textarea"],
+        [data-testid="stTextInput"] input,
+        [data-testid="stNumberInput"] input,
+        [data-testid="stDateInput"] input,
+        [data-testid="stChatInput"] textarea {{
+            background-color: {PALETTE["bg_secondary_card"]} !important;
+            color: {PALETTE["text_primary"]} !important;
+            border-color: {PALETTE["border"]} !important;
+            border-radius: 6px !important;
+        }}
+        [data-baseweb="input"]:focus-within,
+        [data-baseweb="textarea"]:focus-within {{
+            border-color: {PALETTE["accent_violet"]} !important;
+        }}
+        input::placeholder, textarea::placeholder {{
+            color: {PALETTE["text_muted"]} !important;
+        }}
+
+        /* Buttons (Secondary, Primary, Download) */
+        .stButton > button,
+        .stDownloadButton > button,
+        [data-testid="stFormSubmitButton"] > button {{
+            background-color: {PALETTE["bg_card"]} !important;
+            color: {PALETTE["text_primary"]} !important;
+            border: 1px solid {PALETTE["border"]} !important;
+            border-radius: 6px !important;
+            font-weight: 500 !important;
+            transition: border-color 0.15s ease, background-color 0.15s ease !important;
+        }}
+        .stButton > button:hover,
+        .stDownloadButton > button:hover,
+        [data-testid="stFormSubmitButton"] > button:hover {{
+            background-color: {PALETTE["bg_elevated"]} !important;
+            border-color: {PALETTE["accent_violet"]} !important;
+            color: {PALETTE["text_primary"]} !important;
+        }}
+        .stButton > button[kind="primary"],
+        [data-testid="stFormSubmitButton"] > button[kind="primary"] {{
+            background-color: {PALETTE["accent_violet"]} !important;
+            border-color: {PALETTE["accent_violet"]} !important;
+            color: #FFFFFF !important;
+            font-weight: 600 !important;
+        }}
+        .stButton > button[kind="primary"]:hover,
+        [data-testid="stFormSubmitButton"] > button[kind="primary"]:hover {{
+            background-color: #7C3AED !important;
+            border-color: #7C3AED !important;
+        }}
+
+        /* Tabs */
+        [data-baseweb="tab-list"] {{
+            background-color: #000000 !important;
+            border-bottom: 1px solid {PALETTE["border"]} !important;
+            gap: 0.5rem;
+        }}
+        [data-baseweb="tab"] {{
+            background-color: transparent !important;
+            color: {PALETTE["text_secondary"]} !important;
+            font-weight: 500 !important;
+        }}
+        [data-baseweb="tab"]:hover {{
+            color: {PALETTE["text_primary"]} !important;
+        }}
+        [data-baseweb="tab"][aria-selected="true"] {{
+            color: {PALETTE["text_primary"]} !important;
+            font-weight: 600 !important;
+        }}
+        [data-baseweb="tab-highlight"] {{
+            background-color: {PALETTE["accent_violet"]} !important;
+        }}
+
+        /* Expanders */
+        [data-testid="stExpander"] {{
+            background-color: {PALETTE["bg_card"]} !important;
+            border: 1px solid {PALETTE["border"]} !important;
+            border-radius: 8px !important;
+        }}
+        [data-testid="stExpander"] summary {{
+            background-color: {PALETTE["bg_card"]} !important;
+            color: {PALETTE["text_primary"]} !important;
+        }}
+        [data-testid="stExpander"] summary:hover {{
+            background-color: {PALETTE["bg_secondary_card"]} !important;
+        }}
+        [data-testid="stExpanderDetails"] {{
+            background-color: {PALETTE["bg_card"]} !important;
+            border-top: 1px solid {PALETTE["border"]} !important;
+        }}
+
+        /* Forms & Chat Messages */
+        [data-testid="stForm"],
+        [data-testid="stChatMessage"] {{
+            background-color: {PALETTE["bg_card"]} !important;
+            border: 1px solid {PALETTE["border"]} !important;
+            border-radius: 8px !important;
+        }}
+
+        /* Radio & Checkbox text */
+        [data-testid="stRadio"] label,
+        [data-testid="stCheckbox"] label {{
+            color: {PALETTE["text_primary"]} !important;
+        }}
+
+        /* Code blocks & inline code */
+        pre, code, [data-testid="stCodeBlock"], [data-testid="stCodeBlock"] pre {{
+            background-color: {PALETTE["bg_card"]} !important;
+            border-color: {PALETTE["border"]} !important;
+            color: {PALETTE["text_primary"]} !important;
+        }}
+        [data-testid="stCodeBlock"] {{
+            border: 1px solid {PALETTE["border"]} !important;
+            border-radius: 8px !important;
+        }}
+
+        /* Alerts (Info / Warning / Error / Success) */
+        [data-testid="stAlert"] {{
+            background-color: {PALETTE["bg_card"]} !important;
+            border: 1px solid {PALETTE["border"]} !important;
+            color: {PALETTE["text_primary"]} !important;
+            border-radius: 8px !important;
+        }}
+
+        /* Plotly chart wrapper */
+        [data-testid="stPlotlyChart"] {{
+            background-color: #000000 !important;
+            border: 1px solid #181818;
+            border-radius: 10px;
+            padding: 0.35rem 0.35rem 0.1rem 0.35rem;
+        }}
+
+        /* Dividers */
+        hr {{
+            border-color: {PALETTE["border"]} !important;
+        }}
+
+        /* Hide default Streamlit menu/footer chrome */
         #MainMenu {{ visibility: hidden; }}
         footer {{ visibility: hidden; }}
         </style>
@@ -254,7 +533,7 @@ def inject_enterprise_theme() -> None:
 
 
 def render_sidebar_brand() -> None:
-    """Render QuettaBIT product identity & Zippto dataset context in the sidebar."""
+    """Render QuettaBIT product identity & Zippto dataset context in the pure-black sidebar."""
     with st.sidebar:
         st.markdown(
             """
@@ -274,7 +553,7 @@ def render_sidebar_brand() -> None:
 
 
 def render_page_header(eyebrow: str, title: str, subtitle: str) -> None:
-    """Render a consistent enterprise page header."""
+    """Render a consistent pure-black enterprise page header."""
     st.markdown(
         f"""
         <div class="qb-header">
@@ -288,7 +567,7 @@ def render_page_header(eyebrow: str, title: str, subtitle: str) -> None:
 
 
 def render_kpi_row(kpis: List[Dict[str, str]]) -> None:
-    """Render a responsive row of enterprise KPI cards."""
+    """Render a responsive row of near-black (#0A0A0A) KPI cards."""
     cols = st.columns(len(kpis))
     for col, k in zip(cols, kpis):
         tone = k.get("tone", "neu")
@@ -314,7 +593,7 @@ def render_finding_card(
     title: str,
     body: str,
     evidence: str,
-    variant: str = "indigo",
+    variant: str = "violet",
 ) -> None:
     """Render a structured executive finding card (What happened / Why / Evidence)."""
     cls = variant if variant in ("neg", "pos", "cyan", "warn") else ""
@@ -337,9 +616,10 @@ def apply_plotly_theme(
     height: int = 380,
     show_legend: bool = True,
 ) -> go.Figure:
-    """Apply uniform dark-navy enterprise styling to any Plotly figure."""
+    """Apply uniform pure-black (#000000) enterprise styling to any Plotly figure."""
     top_margin = 76 if (title and show_legend) else (52 if title else 28)
     fig.update_layout(
+        template="plotly_dark",
         title=dict(
             text=title or "",
             font=dict(size=14, color=PALETTE["text_primary"], family="Inter, sans-serif"),
@@ -350,8 +630,8 @@ def apply_plotly_theme(
         )
         if title
         else None,
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(17,24,39,0.55)",
+        paper_bgcolor="#000000",
+        plot_bgcolor="#000000",
         font=dict(color=PALETTE["text_secondary"], family="Inter, sans-serif", size=12),
         height=height,
         margin=dict(l=52, r=24, t=top_margin, b=48),
@@ -366,8 +646,8 @@ def apply_plotly_theme(
             font=dict(size=11, color=PALETTE["text_secondary"]),
         ),
         hoverlabel=dict(
-            bgcolor="#0F172A",
-            bordercolor=PALETTE["border_subtle"],
+            bgcolor="#101010",
+            bordercolor=PALETTE["border"],
             font=dict(color=PALETTE["text_primary"], size=12, family="Inter, sans-serif"),
         ),
     )
@@ -375,10 +655,12 @@ def apply_plotly_theme(
         showgrid=False,
         linecolor=PALETTE["border"],
         tickfont=dict(color=PALETTE["text_secondary"], size=11),
+        title_font=dict(color=PALETTE["text_secondary"], size=11),
     )
     fig.update_yaxes(
-        gridcolor=PALETTE["border"],
-        zerolinecolor=PALETTE["border_subtle"],
+        gridcolor="#1C1C1C",
+        zerolinecolor="#303030",
         tickfont=dict(color=PALETTE["text_secondary"], size=11),
+        title_font=dict(color=PALETTE["text_secondary"], size=11),
     )
     return fig

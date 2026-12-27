@@ -137,7 +137,7 @@ with n_left:
                     PALETTE["positive"] if sig else PALETTE["negative"]
                     for sig in wk_nov["significant"]
                 ],
-                line=dict(color="#0B1120", width=1.5),
+                line=dict(color="#000000", width=1.5),
             ),
             text=[f"{v:+.1f}%" for v in wk_nov["lift_pct"]],
             textposition="top center",

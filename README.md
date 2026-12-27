@@ -44,13 +44,13 @@ QuettaBIT/
 │   ├── forecasting.py                  # 4-week night demand forecast & 4-model backtest
 │   ├── scenario_analysis.py            # Interactive what-if unit economics simulator
 │   ├── ai_engine.py                    # Controlled Gemini + Python/DuckDB tool-calling engine
-│   └── ui_components.py                # Dark-navy SaaS CSS, KPI cards, Plotly theme helper
+│   └── ui_components.py                # Pure-black (#000000) workstation CSS, KPI cards, Plotly theme helper
 ├── sql/business_queries.sql            # Standalone reproducible DuckDB SQL script
 ├── reports/
 │   ├── cfo_memo.md                     # One-page executive CFO decision memo
 │   └── competition_report.md           # Full competition analytical & AI-judgment report
 ├── tests/test_analytics.py             # Automated SQL == Pandas & unit-economics test suite
-├── .streamlit/config.toml              # Dark navy enterprise theme
+├── .streamlit/config.toml              # Pure-black (#000000) enterprise workstation theme
 ├── requirements.txt
 └── README.md
 ```
