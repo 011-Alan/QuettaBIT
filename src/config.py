@@ -63,11 +63,12 @@ HOUR_BANDS = [
 # Pure-Black Enterprise Analytics Workstation Palette (#000000 Foundation)
 PALETTE = {
     "bg_primary": "#000000",
-    "bg_card": "#0A0A0A",
-    "bg_secondary_card": "#101010",
-    "bg_elevated": "#141414",
-    "border": "#242424",
-    "border_subtle": "#303030",
+    "bg_card": "#000000",
+    "bg_secondary_card": "#000000",
+    "bg_elevated": "#151515",
+    "bg_hover": "#151515",
+    "border": "#262626",
+    "border_subtle": "#333333",
     "text_primary": "#F5F5F5",
     "text_secondary": "#A3A3A3",
     "text_muted": "#737373",
