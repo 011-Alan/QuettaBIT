@@ -95,6 +95,26 @@ GEMINI_API_KEY = "your-gemini-api-key"
 
 ---
 
+## Dual-Mode Architecture (Universal BI + Zippto Competition)
+
+QuettaBIT operates in two cleanly isolated modes selectable from the sidebar:
+- **Mode A · Universal BI (`src/universal/`, `views/u01–u08`):** Multi-file ingestion (CSV, multi-sheet XLSX/XLS, JSON, Parquet, ZIP with path-traversal protection), 13-stage Explainable Data Processing Journey, Multi-Dataset Relationship Discovery & Join Validator, paginated Data Studio with Undo/Restore, approval-gated NL editing, batched spreadsheet `=AI(...)` formulas, schema-adaptive Executive Dashboard with inline **Ask AI about this**, Decision Comparison & Priority Ranker, What-If Simulator, Time-Series Forecasting & Anomaly Detection, Report Exporter, and Developer Performance Telemetry.
+- **Mode B · Zippto Competition (`src/*.py`, `views/01–08`):** 100% preserved Zippto Night Owl analytical engine, DuckDB SQL queries, 12 verified business questions, Experiment Lab, CFO Memo, and competition report.
+
+---
+
+## Deploying to Render
+
+This repository includes a ready-to-deploy [`render.yaml`](render.yaml) blueprint:
+
+1. Connect `https://github.com/011-Alan/QuettaBIT` in [dashboard.render.com](https://dashboard.render.com) → **New → Blueprint** (or **New Web Service**).
+2. Startup command (preconfigured in `render.yaml`):
+   ```bash
+   streamlit run app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true
+   ```
+3. *(Optional)* Add `GEMINI_API_KEY` under **Environment Variables** in Render. The platform works fully without an API key via QuettaBIT's Verified Deterministic Fallback mode.
+4. **Persistence Note:** Render's local filesystem is ephemeral across deploys/restarts. Universal BI workspaces live in user session memory and support 1-click CSV, Parquet, and Markdown report downloads; Zippto Competition mode automatically downloads the official dataset archive on cold container boot.
+
 ## Deploying to Streamlit Community Cloud
 
 1. Push this repository to a public GitHub repository (raw CSVs and `.streamlit/secrets.toml` are automatically ignored via `.gitignore`).

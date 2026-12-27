@@ -30,6 +30,65 @@ def get_db_connection() -> QuettaDB:
     return QuettaDB(state["bundle"])
 
 
+def get_universal_workspace():
+    """Return the session-scoped UniversalWorkspace instance (isolated from Zippto Competition)."""
+    from src.universal.workspace import UniversalWorkspace
+
+    if "universal_workspace" not in st.session_state:
+        st.session_state["universal_workspace"] = UniversalWorkspace()
+    return st.session_state["universal_workspace"]
+
+
+def render_ask_ai_popover(
+    context_id: str,
+    label: str,
+    context_payload: Dict[str, Any],
+    default_question: str = "What key pattern or risk does this reveal?",
+) -> None:
+    """Reusable contextual 'Ask AI about this' control attachable to any KPI, chart, table, or finding."""
+    from src.universal.ai_assistant import ask_universal_ai
+
+    ws = get_universal_workspace()
+    rec = ws.get_active()
+    if rec is None:
+        return
+
+    with st.popover(f"Ask AI · {label}", use_container_width=False):
+        st.caption(f"Context: **{label}** · Dataset `{rec.name}` (v{rec.version})")
+        q_val = st.text_input(
+            "Question about this item",
+            value=default_question,
+            key=f"ctx_q_{context_id}",
+        )
+        if st.button("Ask QuettaBIT AI", key=f"ctx_btn_{context_id}", type="primary"):
+            hist = ws.contextual_ai_history.get(context_id, [])
+            with st.spinner("Verifying metrics & generating contextual explanation..."):
+                res = ask_universal_ai(
+                    ws,
+                    rec,
+                    q_val,
+                    context_object=context_payload,
+                    conversation_history=hist,
+                    api_key_override=st.session_state.get("universal_gemini_key"),
+                )
+            hist.append({"q": q_val, "res": res})
+            ws.contextual_ai_history[context_id] = hist[-5:]
+
+        for entry in reversed(ws.contextual_ai_history.get(context_id, [])):
+            r = entry["res"]
+            st.markdown(f"**Q:** {entry['q']}")
+            st.caption(f"Engine: {r['mode']} · {r['duration_ms']} ms")
+            if r["calculated_facts"]:
+                st.markdown('<span class="qb-badge qb-badge-verified">CALCULATED FACTS</span>', unsafe_allow_html=True)
+                for f_item in r["calculated_facts"][:4]:
+                    st.markdown(f"- {f_item}")
+            if r["ai_interpretation"]:
+                st.markdown('<span class="qb-badge qb-badge-stat">AI INTERPRETATION</span>', unsafe_allow_html=True)
+                for i_item in r["ai_interpretation"][:3]:
+                    st.markdown(f"- {i_item}")
+            st.markdown("---")
+
+
 def format_inr(value: float, decimals: int = 0, compact: bool = False) -> str:
     """Format INR currency consistently with sign placement."""
     sign = "-" if value < 0 else ""
